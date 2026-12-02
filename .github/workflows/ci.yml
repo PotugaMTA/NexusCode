@@ -18,7 +18,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
-      NEXUSCODE_HOME: ${{ runner.temp }}/nexuscode-ci
+      NEXUSCODE_HOME: ${{ github.workspace }}/.nexuscode-ci
     strategy:
       fail-fast: false
       matrix:
