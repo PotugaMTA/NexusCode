@@ -1,6 +1,6 @@
 /** Filesystem helpers shared by tools. */
 import { existsSync, promises as fs, statSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 
 export const MAX_READ_BYTES = 2 * 1024 * 1024;
@@ -11,6 +11,25 @@ export function resolvePath(cwd: string, input: string): string {
   if (p === '~') p = homedir();
   else if (p.startsWith('~/') || p.startsWith('~\\')) p = resolve(homedir(), p.slice(2));
   return isAbsolute(p) ? resolve(p) : resolve(cwd, p);
+}
+
+/** Resolve filesystem aliases, including parents of a not-yet-created file. */
+export async function canonicalPath(path: string): Promise<string> {
+  try {
+    return await fs.realpath(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    // A dangling symlink is not a new file: its destination is unknown.
+    try {
+      await fs.lstat(path);
+      throw new Error('Cannot authorize a dangling filesystem link.');
+    } catch (statError) {
+      if ((statError as NodeJS.ErrnoException).code !== 'ENOENT') throw statError;
+    }
+    const parent = dirname(path);
+    if (parent === path) throw error;
+    return resolve(await canonicalPath(parent), basename(path));
+  }
 }
 
 /** Path as shown to humans and to the model: relative to cwd when possible. */

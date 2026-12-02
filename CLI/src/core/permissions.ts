@@ -76,6 +76,14 @@ export function ruleMatches(rule: PermissionRule, tool: string, subject: string)
   return matchPattern(rule.matcher, subject);
 }
 
+/** Only this conservative subset can inherit shell allow rules across shells.
+ * Quotes, expansion, escapes, redirection and compound commands need approval.
+ * This is deliberately not a shell parser; uncertain syntax fails closed.
+ */
+export function isSimpleShellCommand(command: string): boolean {
+  return command.trim().length > 0 && !/[^A-Za-z0-9_./:=,@+ -]/.test(command);
+}
+
 export function evaluate(
   request: PermissionRequest,
   mode: PermissionMode,
@@ -92,6 +100,10 @@ export function evaluate(
   }
   if (mode === 'plan' && !request.readOnly) {
     return { action: 'deny', reason: 'plan mode: read-only tools only' };
+  }
+
+  if (request.tool === 'Bash' && mode !== 'yolo' && !isSimpleShellCommand(subject)) {
+    return { action: 'ask', reason: 'shell syntax requires approval for this invocation' };
   }
 
   const allowed = allowRules

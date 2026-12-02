@@ -1,10 +1,10 @@
 /** Executes tool calls: permission gate, timing, error normalisation. */
-import { dangerousCommand, evaluate, suggestionFor, type PermissionDecision } from './permissions.ts';
+import { dangerousCommand, evaluate, isSimpleShellCommand, suggestionFor, type PermissionDecision } from './permissions.ts';
 import type { Config } from './config.ts';
 import type { ApprovalRequest, Decision, EditRecord, SubagentRequest, TodoItem, ToolResult } from '../tools/types.ts';
 import type { ToolUseBlock } from './messages.ts';
 import { getTool, permissionSubject, ruleSubject } from '../tools/index.ts';
-import { displayPath, relativePath, resolvePath } from './fsutil.ts';
+import { canonicalPath, displayPath, relativePath, resolvePath } from './fsutil.ts';
 
 export interface ToolRunnerOptions {
   cwd: string;
@@ -55,25 +55,52 @@ export function createToolExecutor(options: ToolRunnerOptions): ToolExecutor {
       };
     }
 
-    const input = call.input ?? {};
+    const input = { ...(call.input ?? {}) };
     const subject = permissionSubject(tool, input, (p) => relativePath(options.cwd, resolvePath(options.cwd, p)));
     const ruleSubjectValue = ruleSubject(tool, input, (p) => relativePath(options.cwd, resolvePath(options.cwd, p)));
+    const pathKey = ['Read', 'Write', 'Edit', 'MultiEdit'].includes(tool.name) ? 'file_path'
+      : ['Glob', 'Grep', 'LS'].includes(tool.name) ? 'path' : undefined;
+    let realSubject = ruleSubjectValue;
+    let realTarget: string | undefined;
+    if (pathKey) {
+      try {
+        const supplied = input[pathKey] ?? (pathKey === 'path' ? '.' : undefined);
+        if (typeof supplied !== 'string') throw new Error('A file path is required.');
+        realTarget = await canonicalPath(resolvePath(options.cwd, supplied));
+        realSubject = relativePath(await canonicalPath(options.cwd), realTarget);
+        input[pathKey] = realTarget;
+      } catch (error) {
+        return { call, denied: true, durationMs: Date.now() - started,
+          result: { isError: true, output: `Cannot authorize path: ${(error as Error).message}`, summary: 'path denied' } };
+      }
+    }
 
     const request: ApprovalRequest = {
       tool: tool.name,
-      subject,
+      subject: realSubject !== ruleSubjectValue ? `${subject} → ${realSubject}` : subject,
       rule: suggestionFor({ tool: tool.name, subject: ruleSubjectValue, category: tool.category }),
       reason: describeRisk(tool.name, input),
       danger: dangerLevel(tool.name, subject),
     };
 
     const allowRules = [...options.config.permissions.allow, ...(options.sessionAllow ?? [])];
-    const decision = evaluate(
+    let decision = evaluate(
       { tool: tool.name, category: tool.category, readOnly: tool.readOnly, subject: ruleSubjectValue },
       options.permissionModeOverride ?? options.config.permissions.mode,
       allowRules,
       options.config.permissions.deny,
     );
+    if (pathKey) {
+      const realDecision = evaluate(
+        { tool: tool.name, category: tool.category, readOnly: tool.readOnly, subject: realSubject },
+        options.permissionModeOverride ?? options.config.permissions.mode,
+        allowRules, options.config.permissions.deny,
+      );
+      // Both names must be authorized. Deny rules on either name always win.
+      if (realDecision.action === 'deny' || (decision.action === 'allow' && realDecision.action === 'ask')) {
+        decision = realDecision;
+      }
+    }
 
     if (decision.action === 'deny') {
       return {
@@ -108,7 +135,7 @@ export function createToolExecutor(options: ToolRunnerOptions): ToolExecutor {
           },
         };
       }
-      if (answer === 'always') {
+      if (answer === 'always' && (tool.name !== 'Bash' || isSimpleShellCommand(ruleSubjectValue))) {
         const rule = request.rule ?? tool.name;
         options.sessionAllow?.push(rule);
         options.onAlways?.(rule);
@@ -125,6 +152,10 @@ export function createToolExecutor(options: ToolRunnerOptions): ToolExecutor {
     }
 
     try {
+      if (realTarget && await canonicalPath(realTarget) !== realTarget) {
+        return { call, denied: true, durationMs: Date.now() - started,
+          result: { isError: true, output: 'The file destination changed after authorization. Retry for a new check.', summary: 'path changed' } };
+      }
       const result = await tool.run(
         {
           cwd: options.cwd,
@@ -173,6 +204,9 @@ function describeRisk(tool: string, input: Record<string, unknown>): string {
   if (tool === 'Bash') {
     const command = String(input.command ?? '');
     const danger = dangerousCommand(command);
+    if (!isSimpleShellCommand(command)) {
+      return `${danger ? `This command ${danger}. ` : ''}Shell syntax requires approval each time; "always" approves only this invocation.`;
+    }
     return danger ? `This command ${danger}.` : 'Runs a command in your shell.';
   }
   if (tool === 'WebFetch') return 'Sends a request to an external site.';

@@ -23,8 +23,8 @@ Formato: `Ferramenta` ou `Ferramenta(glob)`, avaliadas por
 `parseRule`/`ruleMatches`:
 
 ```
-Bash(git status)        # só esse comando
-Bash(npm *)             # qualquer comando que comece com "npm "
+Bash(git status)        # esse comando e seus argumentos simples
+Bash(npm *)             # comandos simples que comecem com "npm "
 Edit(src/**)            # qualquer arquivo dentro de src/
 Read(.env)              # um arquivo específico
 WebFetch                 # a ferramenta inteira
@@ -35,7 +35,25 @@ WebFetch                 # a ferramenta inteira
   de não insistir.
 - `deny` tem precedência sobre `allow`.
 
-O botão `a` do diálogo grava a sugestão mais estreita (ex.: `Bash(npm *)`) em
+Regras de shell só liberam automaticamente comandos com sintaxe simples.
+Operadores (`&&`, `;`, `|`), redirecionamentos, quebras de linha, aspas,
+escapes e expansões exigem aprovação individual em `ask` e `accept-edits`,
+mesmo com uma regra `Bash` em `allow`. Para esses comandos, escolher `a`
+autoriza apenas aquela execução e não salva uma regra permanente. `plan`
+continua bloqueando comandos; `yolo` continua sendo uma autorização ampla.
+
+Nas ferramentas de arquivos, as regras são verificadas contra o caminho
+informado e o destino real de links simbólicos/junctions, relativos à raiz do
+projeto. Uma negativa em qualquer um dos caminhos prevalece. Arquivos novos
+usam o destino real do diretório ancestral existente. Links sem destino válido
+são recusados. O destino é conferido novamente antes da execução.
+
+Essas regras não são uma sandbox: não isolam processos, hard links nem alterações
+concorrentes do sistema de arquivos. As regras são por ferramenta; bloquear
+`Read` não bloqueia automaticamente `Grep` ou acesso pelo shell. Nas ferramentas
+de busca, o caminho verificado é a raiz solicitada, não cada resultado da busca.
+
+Para chamadas elegíveis, o botão `a` do diálogo grava a sugestão (ex.: `Bash(npm *)`) em
 `permissions.allow` e salva o config na hora.
 
 ## Comandos perigosos

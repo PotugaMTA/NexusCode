@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Regras permanentes de shell não liberam comandos compostos, expansões ou redirecionamentos sem aprovação individual.
+- Permissões de arquivos verificam caminhos reais de links/junctions e ancestrais de arquivos novos, mantendo bloqueios do caminho informado.
+- Atualização de `esbuild` para 0.28.2 elimina o alerta conhecido do servidor de desenvolvimento.
+
 - `Write`, `Edit` e `MultiEdit` recusam leituras incompletas antes de modificar arquivos, evitando perda do conteúdo além do limite de leitura.
 - `Write` preserva arquivos binários e arquivos cuja leitura falhou; somente `ENOENT` é tratado como arquivo novo.
 - Backups não sobrescrevem versões em edições rápidas ou arquivos de mesmo nome; `/undo` mantém a ordem mesmo se o relógio recuar.

@@ -17,6 +17,14 @@ channel without publishing exploit details. Fixes target the latest source versi
 - The default `ask` mode requests approval for edits, commands and network tools.
   `plan` limits agent tools to reads. `yolo` grants broad execution and is not a
   security boundary. Existing allow rules can authorize actions without a new prompt.
+- Shell allow rules only skip prompts for a conservative subset of simple command
+  syntax. Compound commands, quoting, expansion and redirection require approval
+  on every invocation outside `yolo`. Broad interpreter or package-manager rules
+  still authorize the programs those commands can run; grant them carefully.
+- File-tool permissions check both the supplied path and its resolved destination,
+  including existing parents of new files. Deny rules on either name win. This
+  does not provide filesystem isolation against hard links or concurrent changes.
+  Rules are per tool; search-tool rules apply to the requested root, not each result.
 - Read tools can access files available to your operating-system account. Project
   files and fetched pages are untrusted; prompt instructions are not enforcement.
 - MCP servers are separately installed programs and may have their own permissions
