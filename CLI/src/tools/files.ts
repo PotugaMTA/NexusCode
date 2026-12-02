@@ -15,6 +15,13 @@ import type { Tool, ToolContext, ToolResult } from './types.ts';
 const READ_LINE_LIMIT = 2000;
 const READ_MAX_LINES = 4000;
 
+/** Editing requires the complete original, including for a reliable undo. */
+async function readOriginal(target: string): Promise<string> {
+  const file = await readTextFile(target);
+  if (file.truncated) throw new Error('Cannot modify a partially read file. The complete original is required for backup.');
+  return file.text;
+}
+
 function numbered(text: string, startLine: number): string {
   const lines = text.split('\n');
   const width = String(startLine + lines.length - 1).length;
@@ -119,10 +126,11 @@ export const writeTool: Tool<{ file_path: string; content: string }> = {
     const rel = displayPath(ctx.cwd, target);
     let previous: string | null = null;
     try {
-      const existing = await readTextFile(target);
-      previous = existing.text;
-    } catch {
-      previous = null;
+      previous = await readOriginal(target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        return { isError: true, output: `Could not read ${rel}: ${(error as Error).message}`, summary: 'read failed' };
+      }
     }
     if (previous !== null && isSameContent(previous, input.content)) {
       return { output: `${rel} already has that content; nothing changed.`, summary: 'no change' };
@@ -245,11 +253,11 @@ export const editTool: Tool<{ file_path: string; old_string: string; new_string:
     const rel = displayPath(ctx.cwd, target);
     let original: string;
     try {
-      original = (await readTextFile(target)).text;
+      original = await readOriginal(target);
     } catch (error) {
       return {
         isError: true,
-        output: `Could not read ${rel}: ${(error as Error).message}\nUse Write to create it.`,
+        output: `Could not read ${rel}: ${(error as Error).message}`,
         summary: 'read failed',
       };
     }
@@ -301,7 +309,7 @@ export const multiEditTool: Tool<{ file_path: string; edits: EditInput[] }> = {
     const rel = displayPath(ctx.cwd, target);
     let original: string;
     try {
-      original = (await readTextFile(target)).text;
+      original = await readOriginal(target);
     } catch (error) {
       return { isError: true, output: `Could not read ${rel}: ${(error as Error).message}`, summary: 'read failed' };
     }

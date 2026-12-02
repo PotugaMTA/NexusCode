@@ -9,7 +9,8 @@ import { bashTool, runCommand, detectShell, commandPreview } from '../src/tools/
 import { globTool, grepTool, lsTool } from '../src/tools/search.ts';
 import { todoWriteTool } from '../src/tools/todo.ts';
 import { DEFAULT_CONFIG, type Config } from '../src/core/config.ts';
-import { backupContent, undoLast } from '../src/core/backups.ts';
+import { backupContent, listBackups, undoLast } from '../src/core/backups.ts';
+import { MAX_READ_BYTES } from '../src/core/fsutil.ts';
 import type { EditRecord, TodoItem, ToolContext } from '../src/tools/types.ts';
 
 // Keep test backups out of the developer's real ~/.nexuscode directory.
@@ -83,6 +84,37 @@ test('write of identical content is a no-op', async () => {
   assert.match(first.summary ?? '', /created/);
   const second = await writeTool.run(ctx, { file_path: 'src/x.ts', content: 'same\n' });
   assert.match(second.summary ?? '', /no change/);
+});
+
+for (const name of ['Write', 'Edit', 'MultiEdit'] as const) {
+  test(`${name} refuses a partial read without changing the file or creating a backup`, async () => {
+    const dir = workspace();
+    const file = join(dir, 'large.txt');
+    const original = 'start\n' + 'x'.repeat(MAX_READ_BYTES) + '\nimportant tail';
+    writeFileSync(file, original);
+    const ctx = context(dir, { sessionId: `large-${name}` });
+    const result = name === 'Write'
+      ? await writeTool.run(ctx, { file_path: file, content: 'replacement' })
+      : name === 'Edit'
+        ? await editTool.run(ctx, { file_path: file, old_string: 'start', new_string: 'changed' })
+        : await multiEditTool.run(ctx, { file_path: file, edits: [{ old_string: 'start', new_string: 'changed' }] });
+    assert.equal(result.isError, true);
+    assert.match(result.output, /complete|partial|truncat/i);
+    assert.equal(readFileSync(file, 'utf8'), original);
+    assert.deepEqual(listBackups(ctx.sessionId), []);
+  });
+}
+
+test('Write preserves binary files when it cannot read them as text', async () => {
+  const dir = workspace();
+  const file = join(dir, 'binary.dat');
+  const original = Buffer.from([1, 0, 255, 2]);
+  writeFileSync(file, original);
+  const ctx = context(dir, { sessionId: 'binary-write' });
+  const result = await writeTool.run(ctx, { file_path: file, content: 'replacement' });
+  assert.equal(result.isError, true);
+  assert.deepEqual(readFileSync(file), original);
+  assert.deepEqual(listBackups(ctx.sessionId), []);
 });
 
 test('edit replaces a unique string and produces a diff', async () => {

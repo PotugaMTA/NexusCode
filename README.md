@@ -1,5 +1,7 @@
 # NexusCode
 
+[![CI](https://github.com/PotugaMTA/NexusCode/actions/workflows/ci.yml/badge.svg)](https://github.com/PotugaMTA/NexusCode/actions/workflows/ci.yml)
+
 A local-first coding agent for your terminal, with explicit tool permissions and
 an optional Windows desktop companion. Use Ollama or a compatible local runtime,
 or configure a cloud provider with your own API key.
@@ -34,6 +36,7 @@ it requires no API key. The regular agent works in your current project director
 - Read/search files, propose and apply edits, and run approved shell commands.
 - `plan`, `ask`, `accept-edits` and `yolo` permission modes; `ask` is the default.
 - Persistent conversations, context compaction and backups for undoing file edits.
+- File edits require a complete read of the original; partial reads cannot silently truncate your files.
 - Local runtimes and configurable cloud providers; MCP servers over stdio.
 - A Windows WPF companion that uses the same CLI engine and session history.
 

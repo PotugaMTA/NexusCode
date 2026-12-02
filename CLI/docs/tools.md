@@ -10,9 +10,10 @@ schema do provedor, o diálogo de permissão e o transcript.
 Read(file_path, offset?, limit?)
 ```
 
-Devolve o arquivo com numeração `N│linha`. Recusa binários, diretórios, arquivos
-acima de 2 MB e limita a 4 000 linhas por chamada. Se truncar, informa o próximo
-`offset`.
+Devolve o arquivo com numeração `N│linha`. Recusa binários e diretórios, lê até
+2 MiB e limita a 4 000 linhas por chamada. Arquivos acima de 8 MiB são recusados.
+O `offset` permite navegar pelas linhas da parte lida; não ultrapassa o limite
+de bytes. A resposta informa quando o conteúdo foi truncado.
 
 ## Write
 
@@ -22,6 +23,10 @@ Write(file_path, content)
 
 Cria diretórios intermediários, faz backup do conteúdo anterior e devolve um diff
 (`+n -m`). Escrever exatamente o mesmo conteúdo é no-op.
+
+Se o arquivo já existe, seu conteúdo precisa ser lido por completo antes da
+gravação. Erros de leitura, binários e leituras truncadas interrompem a operação
+sem alterar o arquivo. Essa proteção também se aplica a `Edit` e `MultiEdit`.
 
 ## Edit
 
@@ -41,6 +46,22 @@ MultiEdit(file_path, edits: [{ old_string, new_string, replace_all? }])
 
 Valida todas as edições em memória, aplica em sequência e grava uma vez. Qualquer
 falha cancela o lote inteiro.
+
+## Recuperação com `/undo`
+
+`Write`, `Edit` e `MultiEdit` guardam o conteúdo anterior na pasta de estado local.
+`/undo` restaura a última versão; se a operação criou um arquivo, remove esse
+arquivo. Chamadas sucessivas percorrem os backups em ordem inversa. Backups de
+arquivos com o mesmo nome em diretórios diferentes são independentes, inclusive
+quando as edições ocorrem no mesmo milissegundo.
+
+Backups inválidos são ignorados. Eles não representam instruções para excluir
+arquivos. Em sistemas POSIX, novos backups usam permissões `0600`; no Windows,
+o acesso depende das permissões da pasta de estado.
+
+O comando não desfaz comandos executados pelo `Bash` nem alterações externas.
+Ele restaura a versão salva mesmo se você tiver editado o arquivo manualmente
+depois. Use Git para manter um histórico durável do projeto.
 
 ## Bash
 

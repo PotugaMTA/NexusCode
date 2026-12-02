@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `Write`, `Edit` e `MultiEdit` recusam leituras incompletas antes de modificar arquivos, evitando perda do conteúdo além do limite de leitura.
+- `Write` preserva arquivos binários e arquivos cuja leitura falhou; somente `ENOENT` é tratado como arquivo novo.
+- Backups não sobrescrevem versões em edições rápidas ou arquivos de mesmo nome; `/undo` mantém a ordem mesmo se o relógio recuar.
+- Registros de backup inválidos são ignorados e novos backups usam permissões `0600` em POSIX.
+
 - WebFetch valida DNS na conexão e cada redirecionamento; bloqueia endereços privados/reservados e credenciais na URL.
 - Respostas são limitadas durante a leitura; HTML com entidades numéricas inválidas não interrompe a extração.
 - Testes de regressão de rede, instalação offline do pacote e documentação de contribuição/segurança.
