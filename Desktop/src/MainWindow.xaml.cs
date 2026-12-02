@@ -1,0 +1,440 @@
+using System.ComponentModel;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace NexusCode;
+
+public partial class MainWindow : Window
+{
+    private sealed record Provider(string Id, string Label, string DefaultModel);
+    private sealed record Preferences(string Cwd, string Provider, string Model);
+
+    private static readonly Provider[] Providers =
+    [
+        new("ollama", "Ollama", "qwen3:4b-instruct"),
+        new("nexuslocal", "Nexus Local", "nexus-python-v1"),
+        new("lmstudio", "LM Studio", "local-model"),
+    ];
+    private static readonly Provider Demo = new("mock", "Demonstração", "nexus-demo");
+    private static readonly string PreferencesPath = Path.Combine(Engine.DataDirectory, "preferences.json");
+    private readonly bool demo = Environment.GetCommandLineArgs().Contains("--demo");
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly DispatcherTimer searchTimer = new() { Interval = TimeSpan.FromMilliseconds(270) };
+    private readonly Engine engine;
+    private string project = "";
+    private string? sessionId;
+    private Provider provider = Providers[0];
+    private bool selecting;
+    private bool busy;
+    private int listRevision;
+    private CancellationTokenSource? request;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        engine = new Engine(demo ? Path.Combine(Engine.DataDirectory, "demo") : null);
+        var prefs = demo ? null : LoadPreferences();
+        SetProject(prefs?.Cwd is { } saved && Directory.Exists(saved) ? saved : DefaultProject());
+        SetProvider(demo ? Demo : Providers.FirstOrDefault(item => item.Id == prefs?.Provider) ?? Providers[0], prefs?.Model);
+        ProviderButton.IsEnabled = !demo;
+        searchTimer.Tick += async (_, _) =>
+        {
+            searchTimer.Stop();
+            await RefreshSessionsAsync();
+        };
+        PromptChanged(this, null!);
+        SetActivityPlaceholder();
+    }
+
+    private async void WindowLoaded(object sender, RoutedEventArgs e)
+    {
+        PromptBox.Focus();
+        await RefreshSessionsAsync();
+    }
+
+    private async Task RefreshSessionsAsync()
+    {
+        var revision = ++listRevision;
+        try
+        {
+            var query = SearchBox.Text.Trim();
+            var sessions = await engine.SessionsAsync(project, query, lifetime.Token);
+            if (revision != listRevision || lifetime.IsCancellationRequested) return;
+            selecting = true;
+            try
+            {
+                SessionList.ItemsSource = sessions;
+                SessionList.SelectedItem = sessions.FirstOrDefault(item => item.Id == sessionId);
+                HistoryEmpty.Text = query.Length == 0 ? "As conversas salvas aparecem aqui." : "Nenhuma conversa encontrada.";
+                HistoryEmpty.Visibility = sessions.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            finally { selecting = false; }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            if (revision == listRevision)
+            {
+                HistoryEmpty.Text = "Histórico indisponível.";
+                HistoryEmpty.ToolTip = error.Message;
+                HistoryEmpty.Visibility = Visibility.Visible;
+                SetStatus(error.Message);
+            }
+        }
+    }
+
+    private async void SessionSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (selecting || busy || SessionList.SelectedItem is not SessionItem selected || selected.Id == sessionId) return;
+        SetBusy(true);
+        SetStatus("Abrindo conversa…");
+        try
+        {
+            var conversation = await engine.ConversationAsync(project, selected.Id, lifetime.Token);
+            var savedProvider = Array.Find(Providers, item => item.Id == conversation.Provider);
+            if (savedProvider is null && conversation.Provider != Demo.Id)
+                throw new InvalidOperationException("Esta conversa usa um provedor que precisa ser aberto pela CLI.");
+            if (!Directory.Exists(conversation.Cwd))
+                throw new InvalidOperationException("A pasta desta conversa foi movida. Abra a pasta desejada e inicie uma nova conversa.");
+            ClearConversation();
+            SetProject(conversation.Cwd);
+            SetProvider(savedProvider ?? Demo, conversation.Model);
+            foreach (var message in conversation.Messages) AddMessage(message.Role == "user", message.Text);
+            sessionId = conversation.Id;
+            selecting = true;
+            SessionList.SelectedItem = selected;
+            selecting = false;
+            SetStatus("Conversa aberta");
+            TranscriptScroll.ScrollToEnd();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            SetStatus(error.Message);
+            AddActivity("Histórico", error.Message, true);
+            ShowActivity(true);
+            selecting = true;
+            SessionList.SelectedItem = SessionList.Items.OfType<SessionItem>().FirstOrDefault(item => item.Id == sessionId);
+            selecting = false;
+        }
+        finally { SetBusy(false); }
+    }
+
+    private async Task SendAsync()
+    {
+        if (busy) return;
+        var prompt = PromptBox.Text.Trim();
+        var model = ModelBox.Text.Trim();
+        if (prompt.Length == 0) return;
+        if (model.Length == 0) { SetStatus("Digite o nome do modelo."); ModelBox.Focus(); return; }
+        if (!Directory.Exists(project)) { SetStatus("Escolha uma pasta de projeto que exista."); return; }
+
+        request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        SetBusy(true);
+        SetStatus("Aguardando resposta…");
+        SavePreferences();
+        PromptBox.Clear();
+        AddMessage(true, prompt);
+        TextBox? reply = null;
+        try
+        {
+            var result = await engine.SendAsync(project, provider.Id, model, sessionId,
+                EditBox.IsChecked == true, prompt, OnEvent, request.Token);
+            sessionId = result.SessionId ?? sessionId;
+            if (reply is null && result.Result is { Length: > 0 } text) AddMessage(false, text);
+            SetStatus("Resposta concluída");
+        }
+        catch (OperationCanceledException)
+        {
+            if (lifetime.IsCancellationRequested) return;
+            SetStatus("Resposta interrompida");
+            AddActivity("Interrompido", "A geração desta resposta foi interrompida.", true);
+            if (PromptBox.Text.Length == 0) PromptBox.Text = prompt;
+        }
+        catch (Exception error)
+        {
+            var message = error.Message.Contains("fetch failed", StringComparison.OrdinalIgnoreCase)
+                ? $"Não foi possível conectar a {provider.Label}. Confira se o serviço está aberto e se o modelo está disponível."
+                : error.Message;
+            SetStatus("Resposta com erro. Veja a atividade.");
+            AddActivity("Falha na resposta", message, true);
+            ShowActivity(true);
+            if (PromptBox.Text.Length == 0) PromptBox.Text = prompt;
+        }
+        finally
+        {
+            request.Dispose();
+            request = null;
+            SetBusy(false);
+            if (!lifetime.IsCancellationRequested)
+            {
+                PromptBox.Focus();
+                await RefreshSessionsAsync();
+            }
+        }
+
+        void OnEvent(EngineEvent item)
+        {
+            switch (item.Type)
+            {
+                case "text" when item.Text is { Length: > 0 } delta:
+                    var follow = reply is null || TranscriptScroll.ScrollableHeight - TranscriptScroll.VerticalOffset < 46;
+                    reply ??= AddMessage(false, "");
+                    reply.AppendText(delta);
+                    if (follow) TranscriptScroll.ScrollToEnd();
+                    SetStatus("Recebendo resposta…");
+                    break;
+                case "tool_use":
+                    AddActivity(item.Name ?? "Ferramenta", "Em execução");
+                    SetStatus($"Executando {item.Name}…");
+                    break;
+                case "tool_result":
+                    AddActivity(item.Name ?? "Ferramenta", item.Summary ?? "Concluído", item.Ok == false);
+                    break;
+                case "warning":
+                    AddActivity("Aviso", item.Message ?? "", true);
+                    break;
+                case "result":
+                    sessionId = item.SessionId ?? sessionId;
+                    break;
+            }
+        }
+    }
+
+    private TextBox AddMessage(bool fromUser, string text)
+    {
+        Welcome.Visibility = Visibility.Collapsed;
+        var panel = new StackPanel();
+        var header = new DockPanel { Margin = new Thickness(2, 0, 0, 5) };
+        header.Children.Add(new TextBlock
+        {
+            Text = fromUser ? "VOCÊ" : "NEXUSCODE",
+            Style = (Style)FindResource("Caption"),
+            Foreground = Brush(fromUser ? "MutedBrush" : "AccentBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var body = new TextBox
+        {
+            Text = text, IsReadOnly = true, IsReadOnlyCaretVisible = false, TextWrapping = TextWrapping.Wrap,
+            BorderThickness = new Thickness(0), Padding = new Thickness(2, 2, 2, 5),
+            Background = Brushes.Transparent, FontSize = 14,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(body, fromUser ? "Sua mensagem" : "Resposta do NexusCode");
+        var copy = new Button
+        {
+            Content = "Copiar", Style = (Style)FindResource("QuietButton"),
+            Padding = new Thickness(7, 2, 7, 2), HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        copy.Click += (_, _) =>
+        {
+            if (body.Text.Length == 0) return;
+            try { Clipboard.SetText(body.Text); SetStatus("Mensagem copiada"); }
+            catch (System.Runtime.InteropServices.ExternalException) { SetStatus("A área de transferência está ocupada."); }
+        };
+        header.Children.Add(copy);
+        panel.Children.Add(header);
+        panel.Children.Add(body);
+        Transcript.Children.Add(new Border
+        {
+            Child = panel, Background = Brush(fromUser ? "HoverBrush" : "SurfaceBrush"),
+            BorderBrush = Brush("LineBrush"), BorderThickness = new Thickness(1), Padding = new Thickness(13, 9, 13, 9),
+            CornerRadius = new CornerRadius(10), Margin = new Thickness(fromUser ? 40 : 0, 0, 0, 12),
+        });
+        TranscriptScroll.ScrollToEnd();
+        return body;
+    }
+
+    private void AddActivity(string label, string detail, bool warning = false)
+    {
+        if (ActivityLog.Children.Count == 1 && ActivityLog.Children[0] is TextBlock) ActivityLog.Children.Clear();
+        var entry = new StackPanel { Margin = new Thickness(0, 0, 0, 11) };
+        entry.Children.Add(new TextBlock
+        {
+            Text = label, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
+            Foreground = Brush(warning ? "WarningBrush" : "AccentBrush"),
+        });
+        entry.Children.Add(new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, Foreground = Brush("MutedBrush") });
+        ActivityLog.Children.Add(entry);
+        ActivityScroll.ScrollToEnd();
+    }
+
+    private void SetActivityPlaceholder()
+    {
+        ActivityLog.Children.Clear();
+        ActivityLog.Children.Add(new TextBlock
+        {
+            Text = "Chamadas de ferramentas e avisos da conversa aparecem aqui.",
+            TextWrapping = TextWrapping.Wrap, Foreground = Brush("MutedBrush"),
+        });
+    }
+
+    private void SetProject(string path)
+    {
+        project = path;
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        ProjectName.Text = string.IsNullOrWhiteSpace(name) ? path : name;
+        ProjectPath.Text = path;
+        ProjectPath.ToolTip = path;
+    }
+
+    private void SetProvider(Provider value, string? model = null)
+    {
+        provider = value;
+        ProviderButton.Content = value.Label;
+        ProviderStatus.Text = value.Label;
+        ModelBox.Text = string.IsNullOrWhiteSpace(model) ? value.DefaultModel : model;
+    }
+
+    private void ProviderClick(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu
+        {
+            PlacementTarget = ProviderButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            Background = Brush("SurfaceBrush"), Foreground = Brush("TextBrush"),
+        };
+        foreach (var value in Providers)
+        {
+            var item = new MenuItem { Header = value.Label, IsCheckable = true, IsChecked = provider == value };
+            item.Click += (_, _) => SetProvider(value);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void ClearConversation()
+    {
+        sessionId = null;
+        selecting = true;
+        SessionList.SelectedIndex = -1;
+        selecting = false;
+        Transcript.Children.Clear();
+        Welcome.Visibility = Visibility.Visible;
+        PromptBox.Clear();
+        EditBox.IsChecked = false;
+        SetActivityPlaceholder();
+    }
+
+    private void NewClick(object sender, RoutedEventArgs e)
+    {
+        if (busy) return;
+        ClearConversation();
+        SetStatus("Nova conversa");
+        PromptBox.Focus();
+    }
+
+    private void OpenProjectClick(object sender, RoutedEventArgs e)
+    {
+        if (busy) return;
+        var dialog = new OpenFolderDialog { Title = "Escolher pasta do projeto", InitialDirectory = project };
+        if (dialog.ShowDialog(this) != true || string.Equals(dialog.FolderName, project, StringComparison.OrdinalIgnoreCase)) return;
+        SetProject(dialog.FolderName);
+        ClearConversation();
+        SavePreferences();
+        SetStatus("Pasta aberta");
+        PromptBox.Focus();
+    }
+
+    private void SetBusy(bool value)
+    {
+        busy = value;
+        NewButton.IsEnabled = ProjectButton.IsEnabled = SessionList.IsEnabled = OptionsPanel.IsEnabled = !value;
+        SendButton.Visibility = request is null || !value ? Visibility.Visible : Visibility.Collapsed;
+        SendButton.IsEnabled = !value && !string.IsNullOrWhiteSpace(PromptBox.Text);
+        StopButton.Visibility = value && request is not null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (SearchPlaceholder is not null)
+            SearchPlaceholder.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        listRevision++;
+        searchTimer.Stop();
+        searchTimer.Start();
+    }
+    private void ShowActivity(bool show)
+    {
+        ActivityPane.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ActivityColumn.Width = new GridLength(show ? 224 : 0);
+        ActivityButton.Content = show ? "Ocultar atividade" : "Atividade";
+    }
+    private void ActivityClick(object sender, RoutedEventArgs e) => ShowActivity(ActivityPane.Visibility != Visibility.Visible);
+    private void SuggestionClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string suggestion }) return;
+        PromptBox.Text = suggestion;
+        PromptBox.CaretIndex = suggestion.Length;
+        PromptBox.Focus();
+    }
+    private void PromptChanged(object sender, TextChangedEventArgs e)
+    {
+        if (PromptPlaceholder is null || SendButton is null) return;
+        PromptPlaceholder.Visibility = PromptBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SendButton.IsEnabled = !busy && !string.IsNullOrWhiteSpace(PromptBox.Text);
+    }
+    private async void SendClick(object sender, RoutedEventArgs e) => await SendAsync();
+    private void StopClick(object sender, RoutedEventArgs e) => request?.Cancel();
+    private async void PromptKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+        e.Handled = true;
+        await SendAsync();
+    }
+    private void WindowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && request is not null) { e.Handled = true; request.Cancel(); }
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        if (e.Key == Key.N) { e.Handled = true; NewClick(this, e); }
+        if (e.Key == Key.O) { e.Handled = true; OpenProjectClick(this, e); }
+        if (e.Key == Key.F) { e.Handled = true; SearchBox.Focus(); }
+    }
+    private void MinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+    private void MaximizeClick(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+    private void CloseClick(object sender, RoutedEventArgs e) => Close();
+    private void WindowClosing(object sender, CancelEventArgs e)
+    {
+        SavePreferences();
+        searchTimer.Stop();
+        lifetime.Cancel();
+    }
+    private void SetStatus(string status)
+    {
+        StatusText.Text = status;
+        StatusText.ToolTip = status;
+    }
+    private Brush Brush(string key) => (Brush)FindResource(key);
+
+    private void SavePreferences()
+    {
+        if (demo || provider == Demo || !Directory.Exists(project)) return;
+        try
+        {
+            Directory.CreateDirectory(Engine.DataDirectory);
+            File.WriteAllText(PreferencesPath, JsonSerializer.Serialize(new Preferences(project, provider.Id, ModelBox.Text.Trim())));
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+    private static Preferences? LoadPreferences()
+    {
+        try { return JsonSerializer.Deserialize<Preferences>(File.ReadAllText(PreferencesPath)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+    private static string DefaultProject()
+    {
+        var workspace = Directory.GetParent(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory));
+        if (workspace is not null && Directory.Exists(Path.Combine(workspace.FullName, "CLI")))
+            return workspace.FullName;
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        return Directory.Exists(documents) ? documents : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    }
+}

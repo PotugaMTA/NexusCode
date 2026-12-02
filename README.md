@@ -1,0 +1,87 @@
+# NexusCode
+
+A local-first coding agent for your terminal, with explicit tool permissions and
+an optional Windows desktop companion. Use Ollama or a compatible local runtime,
+or configure a cloud provider with your own API key.
+
+**Status:** early-stage software. Review generated changes and commands before
+using them. The repository is the source of truth; no npm registry release is
+claimed. Local models require suitable hardware, and cloud services may charge fees.
+
+## Quick start
+
+Install Git and Node.js 22.13+ (or 24), then:
+
+```sh
+git clone https://github.com/PotugaMTA/NexusCode.git
+cd NexusCode/CLI
+npm ci
+npm run build
+node bin/nexuscode.js --help
+node bin/nexuscode.js
+```
+
+The first run guides you through choosing a provider. For local inference, install
+and start Ollama separately and download a model that supports tool calling.
+Model quality determines how reliably the agent completes tasks.
+
+Optional: run `npm link` inside `CLI` to make `nexuscode` available globally.
+`node bin/nexuscode.js demo` runs an offline demonstration in a temporary workspace;
+it requires no API key. The regular agent works in your current project directory.
+
+## What is implemented
+
+- Read/search files, propose and apply edits, and run approved shell commands.
+- `plan`, `ask`, `accept-edits` and `yolo` permission modes; `ask` is the default.
+- Persistent conversations, context compaction and backups for undoing file edits.
+- Local runtimes and configurable cloud providers; MCP servers over stdio.
+- A Windows WPF companion that uses the same CLI engine and session history.
+
+These are application-level permissions, not an operating-system sandbox.
+Read the [security and privacy boundaries](SECURITY.md) before granting broad access.
+
+## Documentation
+
+- [Manual completo em português](CLI/README.md)
+- [Providers](CLI/docs/providers.md)
+- [Permissions](CLI/docs/permissions.md)
+- [Architecture](CLI/docs/architecture.md)
+- [Contributing and local verification](CONTRIBUTING.md)
+- [Changelog](CLI/CHANGELOG.md)
+
+## Windows desktop
+
+Build from source with Node.js 22.13+ and the .NET 8 SDK:
+
+```powershell
+cd CLI
+npm ci
+cd ..
+./Desktop/build.ps1
+```
+
+The output is `Desktop/NexusCode.exe`. Running it requires the .NET Desktop Runtime
+8 and Node.js 20.11+. The desktop starts in read-only mode; enable edits per
+conversation. Interactive command approvals require the CLI. Executables are
+build outputs and are not checked into Git.
+
+## Verification
+
+```sh
+cd CLI
+npm ci
+npm run typecheck
+npm test
+npm run build
+npm run test:package
+```
+
+GitHub Actions runs CLI checks on Windows, Linux and macOS with Node.js 22 and 24,
+and separately builds the Windows companion. The package check creates a tarball,
+installs it offline in a temporary directory, and verifies the installed launcher.
+CI definitions are not proof that every model, terminal or desktop workflow works.
+
+## License
+
+[MIT](LICENSE). Contributions are welcome; start with a reproducible issue or a
+small pull request. Never include API keys, session history or private project data.

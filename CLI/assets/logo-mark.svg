@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="NexusCode">
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="512" y2="512">
+      <stop offset="0" stop-color="#22D3EE"/>
+      <stop offset="0.5" stop-color="#3DE8B4"/>
+      <stop offset="1" stop-color="#8CFF6B"/>
+    </linearGradient>
+  </defs>
+
+  <g stroke="url(#g)" stroke-width="60.4" stroke-linecap="round" fill="none">
+    <line x1="161.3" y1="135.7" x2="161.3" y2="376.3"/>
+    <line x1="350.7" y1="135.7" x2="350.7" y2="376.3"/>
+    <line x1="161.3" y1="135.7" x2="350.7" y2="376.3"/>
+  </g>
+  <path d="M 390.1 98.3 L 395.1 116.9 L 413.7 121.9 L 395.1 126.9 L 390.1 145.4 L 385.1 126.9 L 366.6 121.9 L 385.1 116.9 Z" fill="url(#g)"/>
+</svg>

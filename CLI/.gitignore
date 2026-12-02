@@ -1,0 +1,12 @@
+﻿node_modules/
+dist/
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.nexuscode/
+docs/screens/*.ansi
+docs/screens/*.err
+.env
+.env.*
