@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acquireRawInput, parseKeys, LineEditor, type CompletionResult } from '../ui/input.ts';
-import { createPainter, setTheme, theme, THEMES, type ThemeName } from '../ui/theme.ts';
+import { createPainter, setTheme, theme, THEMES, stringWidth, type ThemeName } from '../ui/theme.ts';
 import { MarkdownStream } from '../ui/markdown.ts';
 import { DEFAULT_TIPS } from '../ui/banner.ts';
 import { BRAND } from '../ui/brand.ts';
@@ -115,13 +115,18 @@ export class App implements CommandHost {
   // -- main loop ------------------------------------------------------------
 
   async run(initialPrompt?: string): Promise<void> {
+    if (!this.once) this.ui.startScreen();
     const releaseRaw = acquireRawInput(this.ui.stdin);
+    let completed = false;
     try {
       await this.promptLoop(initialPrompt);
+      completed = true;
     } finally {
       this.stopWatch();
       releaseRaw();
+      const fixed = !!this.ui.screen;
       this.ui.dispose();
+      if (fixed && completed) this.ui.hint(`Session saved · resume with nexuscode resume ${this.session.id}`);
     }
   }
 
@@ -147,7 +152,9 @@ export class App implements CommandHost {
         stdout: this.ui.stdout,
         initialText: this.nextDraft,
         completer: (text, cursor) => this.complete(text, cursor),
-        width: this.ui.columns,
+        width: this.ui.screen ? Math.max(4, (this.ui.stdout.columns ?? 80) - 1) : this.ui.columns,
+        onRender: this.ui.screen ? (lines, row, col) => this.ui.screen?.setComposer(lines, row, col) : undefined,
+        onScroll: (rows) => this.ui.screen?.scroll(rows),
         onHistory: (entry) => this.recordHistory(entry),
       });
       this.nextDraft = '';
@@ -162,6 +169,11 @@ export class App implements CommandHost {
         continue;
       }
       this.interrupts = 0;
+      if (this.ui.screen) {
+        this.ui.screen.scroll(-Infinity);
+        this.ui.userLine(result.text);
+        this.ui.screen.setComposer(['❯ '], 0, 2);
+      }
       await this.submit(result.text);
     }
     this.shutdown();
@@ -577,11 +589,14 @@ export class App implements CommandHost {
       } else {
         // Enter while the model is busy cannot submit the next draft.
         for (const key of parseKeys(chunk)) {
+          if (key.name === 'page-up') this.ui.screen?.scroll(10);
+          if (key.name === 'page-down') this.ui.screen?.scroll(-10);
           if (key.name === 'backspace') this.nextDraft = this.nextDraft.slice(0, -1);
           if (key.name === 'unknown' && key.raw && this.nextDraft.length < 32768) {
             this.nextDraft += key.raw.replace(/[\x00-\x1f\x7f]/g, '').slice(0, 32768 - this.nextDraft.length);
           }
         }
+        this.ui.screen?.setComposer([`❯ ${this.nextDraft}`], 0, stringWidth(this.nextDraft) + 2);
       }
     };
     this.watchHandler = handler;
@@ -787,7 +802,7 @@ export class App implements CommandHost {
   }
 
   async login(provider?: string): Promise<boolean> {
-    const result = await runLogin(this.ui, this.config, provider);
+    const result = await this.ui.inlineDialog(() => runLogin(this.ui, this.config, provider));
     if (result.saved) {
       if (result.provider === this.providerId) {
         try {

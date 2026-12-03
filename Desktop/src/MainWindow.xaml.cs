@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -43,6 +44,7 @@ public partial class MainWindow : Window
         SetProject(prefs?.Cwd is { } saved && Directory.Exists(saved) ? saved : DefaultProject());
         SetProvider(demo ? Demo : Providers.FirstOrDefault(item => item.Id == prefs?.Provider) ?? Providers[0], prefs?.Model);
         ProviderButton.IsEnabled = !demo;
+        ModelsButton.IsEnabled = !demo;
         searchTimer.Tick += async (_, _) =>
         {
             searchTimer.Stop();
@@ -142,11 +144,16 @@ public partial class MainWindow : Window
         PromptBox.Clear();
         AddMessage(true, prompt);
         TextBox? reply = null;
+        var pendingText = new StringBuilder();
+        var streamTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        streamTimer.Tick += (_, _) => FlushText();
+        streamTimer.Start();
         try
         {
             var result = await engine.SendAsync(project, provider.Id, model, sessionId,
                 EditBox.IsChecked == true, prompt, OnEvent, request.Token);
             sessionId = result.SessionId ?? sessionId;
+            FlushText();
             if (reply is null && result.Result is { Length: > 0 } text) AddMessage(false, text);
             SetStatus("Resposta concluída");
         }
@@ -169,6 +176,8 @@ public partial class MainWindow : Window
         }
         finally
         {
+            streamTimer.Stop();
+            FlushText();
             request.Dispose();
             request = null;
             SetBusy(false);
@@ -179,15 +188,22 @@ public partial class MainWindow : Window
             }
         }
 
+        void FlushText()
+        {
+            if (pendingText.Length == 0 || lifetime.IsCancellationRequested) return;
+            var follow = TranscriptScroll.ScrollableHeight - TranscriptScroll.VerticalOffset < 46;
+            reply ??= AddMessage(false, "", scroll: false);
+            reply.AppendText(pendingText.ToString());
+            pendingText.Clear();
+            if (follow) TranscriptScroll.ScrollToEnd();
+        }
+
         void OnEvent(EngineEvent item)
         {
             switch (item.Type)
             {
                 case "text" when item.Text is { Length: > 0 } delta:
-                    var follow = reply is null || TranscriptScroll.ScrollableHeight - TranscriptScroll.VerticalOffset < 46;
-                    reply ??= AddMessage(false, "");
-                    reply.AppendText(delta);
-                    if (follow) TranscriptScroll.ScrollToEnd();
+                    pendingText.Append(delta);
                     SetStatus("Recebendo resposta…");
                     break;
                 case "tool_use":
@@ -207,7 +223,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private TextBox AddMessage(bool fromUser, string text)
+    private TextBox AddMessage(bool fromUser, string text, bool scroll = true)
     {
         Welcome.Visibility = Visibility.Collapsed;
         var panel = new StackPanel();
@@ -246,8 +262,46 @@ public partial class MainWindow : Window
             BorderBrush = Brush("LineBrush"), BorderThickness = new Thickness(1), Padding = new Thickness(13, 9, 13, 9),
             CornerRadius = new CornerRadius(10), Margin = new Thickness(fromUser ? 40 : 0, 0, 0, 12),
         });
-        TranscriptScroll.ScrollToEnd();
+        if (scroll) TranscriptScroll.ScrollToEnd();
         return body;
+    }
+
+    private void TranscriptScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        if (LatestButton is not null)
+            LatestButton.Visibility = TranscriptScroll.ScrollableHeight - TranscriptScroll.VerticalOffset > 46
+                ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void LatestClick(object sender, RoutedEventArgs e) => TranscriptScroll.ScrollToEnd();
+
+    private async void ModelsClick(object sender, RoutedEventArgs e)
+    {
+        if (busy || demo) return;
+        var selectedProvider = provider;
+        ModelsButton.IsEnabled = false;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            SetStatus("Procurando modelos…");
+            var models = await engine.ModelsAsync(project, selectedProvider.Id, timeout.Token);
+            if (lifetime.IsCancellationRequested || provider != selectedProvider || busy) return;
+            if (models.Length == 0) { SetStatus("Nenhum modelo disponível neste provedor."); return; }
+            var menu = new ContextMenu { PlacementTarget = ModelsButton,
+                Background = Brush("SurfaceBrush"), Foreground = Brush("TextBrush") };
+            foreach (var model in models.OrderBy(item => item.Id))
+            {
+                var item = new MenuItem { Header = model.Id, IsCheckable = true, IsChecked = ModelBox.Text == model.Id };
+                item.Click += (_, _) => { ModelBox.Text = model.Id; SavePreferences(); PromptBox.Focus(); };
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
+            SetStatus($"{models.Length} modelos disponíveis");
+        }
+        catch (OperationCanceledException) { if (!lifetime.IsCancellationRequested) SetStatus("O provedor demorou a responder. Tente novamente."); }
+        catch (Exception error) { SetStatus("Não foi possível listar modelos. Confira o provedor."); AddActivity("Modelos", error.Message, true); }
+        finally { ModelsButton.IsEnabled = !demo; }
     }
 
     private void AddActivity(string label, string detail, bool warning = false)
@@ -408,6 +462,7 @@ public partial class MainWindow : Window
     }
     private void SetStatus(string status)
     {
+        if (StatusText.Text == status) return;
         StatusText.Text = status;
         StatusText.ToolTip = status;
     }

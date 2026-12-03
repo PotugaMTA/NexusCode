@@ -93,6 +93,20 @@ Anexe arquivos com `@`:
 
 Para repetir um pedido, digite uma palavra no prompt e pressione **Ctrl+R**. Cada toque recupera uma mensagem anterior que contém a palavra. Edite o resultado e pressione Enter para enviar.
 
+Em terminais interativos, a conversa ocupa uma área própria e a caixa de mensagem
+fica fixa embaixo. **Page Up / Page Down** percorrem o histórico, inclusive durante
+a geração. Você pode digitar o próximo pedido enquanto o modelo responde; ele
+fica como rascunho até pressionar Enter depois da resposta. A tela mantém até
+2.000 linhas em memória; a sessão completa continua salva em disco.
+Para usar a saída tradicional (por exemplo, com leitores de tela), defina
+`NEXUSCODE_INLINE=1`. Pipes, modo `-p` e terminais `TERM=dumb` preservam a saída linear.
+
+Para integrar a lista de modelos com outros aplicativos:
+
+```sh
+nexuscode models --remote --provider ollama --output-format json
+```
+
 No CMD, você também pode passar texto UTF-8 diretamente ao Ollama. O primeiro comando lê o pedido de um arquivo. O segundo combina uma instrução com a saída do Git. O limite de entrada por pipe é 1 MiB.
 
 ```cmd

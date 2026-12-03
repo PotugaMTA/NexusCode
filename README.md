@@ -68,6 +68,16 @@ The output is `Desktop/NexusCode.exe`. Running it requires the .NET Desktop Runt
 conversation. Interactive command approvals require the CLI. Executables are
 build outputs and are not checked into Git.
 
+Use **Modelos ↻** to discover models from the selected provider using the same
+configuration as the CLI. Streaming text is rendered in batches to reduce layout
+work. Scroll up to read previous messages without following each new token;
+**Ir para a última mensagem** returns to the live answer. The composer remains
+available for drafting the next message, and **Interromper** cancels generation.
+
+Interactive CLI sessions also keep the composer fixed below a bounded transcript.
+Use Page Up / Page Down to browse it, or set `NEXUSCODE_INLINE=1` for traditional
+terminal output and accessibility tools. Print mode and pipes are unchanged.
+
 ## Verification
 
 ```sh

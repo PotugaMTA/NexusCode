@@ -490,11 +490,16 @@ async function runModelsCommand(args: ParsedArgs): Promise<void> {
       process.exitCode = 1;
       return;
     }
-    process.stdout.write(`Modelos em ${providerLabel(providerFilter)}...\n`);
+    const json = args.values.get('output-format') === 'json';
+    if (!json) process.stdout.write(`Modelos em ${providerLabel(providerFilter)}...\n`);
     const discovered = await discoverModels(providerFilter, loaded.config);
     if (discovered.error) {
       process.stderr.write(`Não foi possível listar (${discovered.error}).\n`);
       process.exitCode = 1;
+      return;
+    }
+    if (json) {
+      process.stdout.write(JSON.stringify(discovered.models) + '\n');
       return;
     }
     if (!discovered.models.length) {

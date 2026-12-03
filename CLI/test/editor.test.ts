@@ -44,6 +44,23 @@ const typed = (tty: ReturnType<typeof fakeTty>, text: string) => {
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
+test('fixed composer renders through its host without erasing the conversation', async () => {
+  const tty = fakeTty(24);
+  const frames: string[][] = [];
+  const scrolls: number[] = [];
+  const editor = new LineEditor({ stdin: tty.stdin, stdout: tty.stdout,
+    onRender: (lines) => frames.push(lines), onScroll: rows => scrolls.push(rows) });
+  const result = editor.read();
+  typed(tty, 'kept draft');
+  typed(tty, '\x1b[5~');
+  typed(tty, '\x1b[6~');
+  assert.deepEqual(scrolls, [10, -10]);
+  assert.match(frames.at(-1)!.join(''), /kept draft/);
+  assert.doesNotMatch(tty.output(), /\x1b\[0J/);
+  typed(tty, '\r');
+  assert.deepEqual(await result, { type: 'submit', text: 'kept draft' });
+});
+
 test('framing the prompt never reaches above its own rows', async () => {
   const tty = fakeTty(24);
   const editor = new LineEditor({ stdin: tty.stdin, stdout: tty.stdout, width: 24, prompt: '❯ ' });
@@ -165,7 +182,9 @@ test('modified arrows move by word and never type escape codes', () => {
   assert.deepEqual(parseKeys('\x1bb'), [{ name: 'word-left', raw: '' }]);
   assert.deepEqual(parseKeys('\x1bf'), [{ name: 'word-right', raw: '' }]);
   // Mouse reports and function keys are swallowed, not inserted as text.
-  for (const seq of ['\x1b[<0;12;5M', '\x1b[5~', '\x1b[2~']) {
+  assert.deepEqual(parseKeys('\x1b[5~'), [{ name: 'page-up', raw: '' }]);
+  assert.deepEqual(parseKeys('\x1b[6~'), [{ name: 'page-down', raw: '' }]);
+  for (const seq of ['\x1b[<0;12;5M', '\x1b[2~']) {
     const keys = parseKeys(seq);
     assert.equal(keys.length, 1, `sequence was split: ${seq}`);
     assert.equal(keys[0]?.name, 'unknown');

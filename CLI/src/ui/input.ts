@@ -18,6 +18,8 @@ export interface EditorOptions {
   maxRows?: number;
   initialText?: string;
   onHistory?: (entry: string) => void;
+  onRender?: (lines: string[], cursorRow: number, cursorCol: number) => void;
+  onScroll?: (rows: number) => void;
   stdin?: NodeJS.ReadStream;
   stdout?: NodeJS.WriteStream;
 }
@@ -29,7 +31,7 @@ export type EditorResult =
 
 type KeyName =
   | 'enter' | 'newline' | 'backspace' | 'delete' | 'left' | 'right' | 'up' | 'down'
-  | 'word-left' | 'word-right'
+  | 'word-left' | 'word-right' | 'page-up' | 'page-down'
   | 'home' | 'end' | 'tab' | 'escape' | 'ctrl-a' | 'ctrl-b' | 'ctrl-c' | 'ctrl-d'
   | 'ctrl-e' | 'ctrl-f' | 'ctrl-k' | 'ctrl-l' | 'ctrl-u' | 'ctrl-w' | 'ctrl-y'
   | 'ctrl-r' | 'unknown';
@@ -45,6 +47,8 @@ export function parseKeys(chunk: string): Key[] {
   let i = 0;
   while (i < chunk.length) {
     const rest = chunk.slice(i);
+    if (rest.startsWith('\x1b[5~')) { keys.push({ name: 'page-up', raw: '' }); i += 4; continue; }
+    if (rest.startsWith('\x1b[6~')) { keys.push({ name: 'page-down', raw: '' }); i += 4; continue; }
     const printable = /^[^\x00-\x1f\x7f]+/.exec(rest);
     if (printable) {
       keys.push({ name: 'unknown', raw: printable[0] });
@@ -281,7 +285,7 @@ export class LineEditor {
       stdin.once('close', onEnd);
       const onData = (data: string) => this.handleData(data);
       const onResize = () => {
-        this.width = this.stdout.columns ?? 80;
+        this.width = Math.max(4, (this.stdout.columns ?? 80) - (this.opts.onRender ? 1 : 0));
         this.redraw();
       };
       stdin.on('data', onData);
@@ -309,7 +313,7 @@ export class LineEditor {
     if (!this.resolve) return;
     this.cleanup?.();
     // Leave the cursor on a fresh line after the submitted input.
-    this.stdout.write('\n');
+    if (!this.opts.onRender) this.stdout.write('\n');
     const resolve = this.resolve;
     this.resolve = null;
     resolve(result);
@@ -354,6 +358,8 @@ export class LineEditor {
   private onKey(key: Key): void {
     if (key.name !== 'ctrl-r') this.searchDraft = null;
     switch (key.name) {
+      case 'page-up': this.opts.onScroll?.(10); return;
+      case 'page-down': this.opts.onScroll?.(-10); return;
       case 'ctrl-r':
         this.searchHistory();
         break;
@@ -446,7 +452,7 @@ export class LineEditor {
         break;
       }
       case 'ctrl-l':
-        this.stdout.write('\x1b[2J\x1b[H');
+        if (!this.opts.onRender) this.stdout.write('\x1b[2J\x1b[H');
         this.lastRows = 0;
         this.lastCursorRow = 0;
         break;
@@ -569,6 +575,10 @@ export class LineEditor {
     });
 
     const cursorOffset = cursorRow - windowStart;
+    if (this.opts.onRender) {
+      this.opts.onRender(out, cursorOffset, cursorCol);
+      return;
+    }
     let buffer = '';
     // Climb back to the first row of the previous frame. The cursor was left on
     // whatever row holds the caret, not necessarily the last one, so moving by
@@ -594,7 +604,7 @@ export class LineEditor {
     this.killed = true;
     this.cleanup?.();
     this.cleanup = null;
-    this.stdout.write('\n');
+    if (!this.opts.onRender) this.stdout.write('\n');
   }
 }
 

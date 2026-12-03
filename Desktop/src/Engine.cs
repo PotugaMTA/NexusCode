@@ -16,6 +16,7 @@ internal sealed record SessionItem(string Id, string Title, string Cwd, string M
 }
 
 internal sealed record Message(string Role, string Text);
+internal sealed record ModelItem(string Id, string? Label);
 internal sealed record Conversation(string Id, string Title, string Cwd, string Provider, string Model, Message[] Messages);
 internal sealed record EngineEvent(string Type, string? Text, string? Name, string? Summary, string? Message,
     bool? Ok, string? Result,
@@ -38,6 +39,9 @@ internal sealed class Engine
 
     internal Task<SessionItem[]> SessionsAsync(string cwd, string query, CancellationToken token) =>
         ReadJsonAsync<SessionItem[]>(cwd, ["sessions", "--output-format", "json", "--", query], token);
+
+    internal Task<ModelItem[]> ModelsAsync(string cwd, string provider, CancellationToken token) =>
+        ReadJsonAsync<ModelItem[]>(cwd, ["models", "--remote", "--provider", provider, "--output-format", "json"], token);
 
     internal Task<Conversation> ConversationAsync(string cwd, string id, CancellationToken token) =>
         ReadJsonAsync<Conversation>(cwd, ["sessions", "--show", id, "--output-format", "json"], token);

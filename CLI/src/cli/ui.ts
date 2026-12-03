@@ -12,6 +12,7 @@ import { readKey } from '../ui/input.ts';
 import { formatTokens, renderStatusline, type StatusInfo } from '../ui/statusline.ts';
 import type { ApprovalRequest, Decision, DiffHunk, ToolDisplay, ToolResult } from '../tools/types.ts';
 import { BRAND } from '../ui/brand.ts';
+import { ChatScreen } from '../ui/screen.ts';
 
 const P = createPainter();
 
@@ -25,6 +26,23 @@ export class TerminalUI {
   readonly stdout: NodeJS.WriteStream;
   readonly stdin: NodeJS.ReadStream;
   private spinner: Spinner | null = null;
+  screen: ChatScreen | null = null;
+
+  startScreen(): void {
+    if (!this.stdout.isTTY || !this.stdin.isTTY || process.env.TERM === 'dumb' || process.env.NEXUSCODE_INLINE === '1') return;
+    this.screen = new ChatScreen(this.stdout);
+    this.screen.start();
+  }
+
+  /** Legacy interactive dialogs own the real terminal until they finish. */
+  async inlineDialog<T>(run: () => Promise<T>): Promise<T> {
+    const saved = this.screen;
+    this.stopSpinner();
+    saved?.dispose();
+    this.screen = null;
+    try { return await run(); }
+    finally { this.screen = saved; saved?.start(); }
+  }
 
   constructor(opts: UIOptions = {}) {
     this.stdout = opts.stdout ?? process.stdout;
@@ -43,22 +61,24 @@ export class TerminalUI {
   }
 
   write(text: string): void {
-    this.stdout.write(text);
+    if (this.screen) this.screen.write(text);
+    else this.stdout.write(text);
   }
 
   line(text = ''): void {
-    this.stdout.write(`${text}\n`);
+    this.write(`${text}\n`);
   }
 
   lines(items: string[]): void {
-    this.stdout.write(`${items.join('\n')}\n`);
+    this.write(`${items.join('\n')}\n`);
   }
 
   blank(): void {
-    this.stdout.write('\n');
+    this.write('\n');
   }
 
   clear(): void {
+    if (this.screen) { this.screen.clear(); return; }
     this.stdout.write('\x1b[2J\x1b[H');
   }
 
@@ -87,7 +107,7 @@ export class TerminalUI {
   }
 
   assistant(): MarkdownStream {
-    return new MarkdownStream((chunk) => this.stdout.write(chunk), {
+    return new MarkdownStream((chunk) => this.write(chunk), {
       width: this.columns - 2,
       firstPrefix: `${P.gradient('●', [theme().colors.gradient[1], theme().colors.gradient[2]])} `,
       prefix: '  ',
@@ -131,7 +151,9 @@ export class TerminalUI {
 
   startSpinner(label: string, detail = ''): void {
     if (!this.stdout.isTTY) return;
-    if (!this.spinner) this.spinner = new Spinner(label, { stream: this.stdout });
+    if (!this.spinner) this.spinner = new Spinner(label, { stream: this.screen
+      ? { isTTY: true, write: (text: string) => { this.write(text); return true; } } as NodeJS.WriteStream
+      : this.stdout });
     this.spinner.setLabel(label);
     this.spinner.setDetail(detail);
     this.spinner.start();
@@ -282,6 +304,7 @@ export class TerminalUI {
   // -- permission dialog ----------------------------------------------------
 
   async askPermission(request: ApprovalRequest): Promise<Decision> {
+    this.screen?.scroll(-Infinity);
     const c = theme().colors;
     const width = Math.min(this.columns - 4, 84);
     const rule = request.rule ?? request.tool;
@@ -376,6 +399,8 @@ export class TerminalUI {
 
   dispose(): void {
     this.stopSpinner();
+    this.screen?.dispose();
+    this.screen = null;
     this.stdout.write('\x1b[?25h\x1b[?2004l');
   }
 }
