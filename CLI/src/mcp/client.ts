@@ -8,6 +8,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { Config, McpServerConfig } from '../core/config.ts';
 import { truncateText } from '../core/messages.ts';
 import type { Tool } from '../tools/types.ts';
+import { BRAND } from '../ui/brand.ts';
 
 export interface McpToolInfo {
   server: string;
@@ -37,6 +38,7 @@ export class McpServer {
   private pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
   private buffer = '';
   private stderrTail = '';
+  private exited = false;
   tools: McpToolInfo[] = [];
 
   private config: McpServerConfig;
@@ -47,6 +49,7 @@ export class McpServer {
   }
 
   async connect(): Promise<void> {
+    this.exited = false;
     const command = this.config.command;
     const args = this.config.args ?? [];
     this.child = spawn(command, args, {
@@ -58,21 +61,28 @@ export class McpServer {
 
     this.child.stdout.setEncoding('utf8');
     this.child.stdout.on('data', (chunk: string) => this.onData(chunk));
+    // A server that dies mid-write would otherwise raise an unhandled stream
+    // error; treat it as a failed connection and release pending calls.
+    this.child.stdin.on('error', (error) => {
+      this.failAll(new Error(`MCP ${this.name}: ${error.message}`));
+    });
     this.child.stderr.setEncoding('utf8');
     this.child.stderr.on('data', (chunk: string) => {
       this.stderrTail = (this.stderrTail + chunk).slice(-2000);
     });
     this.child.on('error', (error) => this.failAll(new Error(`MCP ${this.name}: ${error.message}`)));
-    this.child.on('exit', (code) => {
-      if (code !== 0 && code !== null) {
-        this.failAll(new Error(`MCP ${this.name} exited with code ${code}. ${this.stderrTail.slice(-400)}`));
-      }
+    this.child.on('exit', (code, signal) => {
+      // Fail in-flight calls immediately: waiting for the 20s request timeout
+      // on a process that is already gone only hangs the turn.
+      const how = signal ? `signal ${signal}` : `code ${code}`;
+      this.exited = true;
+      this.failAll(new Error(`MCP ${this.name} exited with ${how}. ${this.stderrTail.slice(-400)}`.trim()));
     });
 
     await this.request('initialize', {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: { roots: {}, sampling: {} },
-      clientInfo: { name: 'nexuscode', version: '1.1.0' },
+      clientInfo: { name: 'nexuscode', version: BRAND.version },
     });
     this.notify('notifications/initialized', {});
 
@@ -112,6 +122,11 @@ export class McpServer {
 
   private request(method: string, params: unknown): Promise<any> {
     if (!this.child) return Promise.reject(new Error(`MCP ${this.name} is not running`));
+    // Writing to the stdin of a dead child neither throws nor emits 'error', so
+    // without this check the call would sit until the request timeout.
+    if (this.exited || this.child.stdin.destroyed || !this.child.stdin.writable) {
+      return Promise.reject(new Error(`MCP ${this.name} is not running`));
+    }
     const id = this.nextId++;
     const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });
     return new Promise((resolve, reject) => {

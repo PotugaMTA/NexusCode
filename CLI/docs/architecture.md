@@ -78,8 +78,7 @@ gerar ruído.
 `node:test` cobre o que costuma quebrar: permissões, glob, diff, SSE, conversão de
 provedores (com `fetch` falso), loop do agente, ferramentas em diretório temporário,
 layout ANSI e igualdade entre Markdown em chunk e de uma vez, mais o frame do
-editor (colunas de terminal, emoji, escadas CSI). `npm test` roda 86 testes sem
-rede.
+editor (colunas de terminal, emoji, escadas CSI). `npm test` roda 159 testes sem rede.
 
 ## Decisões e trade-offs
 

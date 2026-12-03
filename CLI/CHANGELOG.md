@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- MCP: chamadas pendentes falham na hora quando o servidor encerra ou o processo morre, em vez de esperar 20 s; escrever num servidor morto não derruba mais a sessão.
+- MCP: o `clientInfo` reporta a versão real da CLI (era `1.1.0`) e o cliente ganhou testes com um servidor stdio simulado.
+
 - Retomada de sessões valida mensagens e metadados; sessões inválidas são ignoradas sem apagar o arquivo original, e metadados opcionais ausentes recebem valores padrão.
 - A CLI informa um erro ao receber um modo de permissão desconhecido, em vez de ignorar o argumento.
 - `Read` informa o fim do arquivo sem repetir a última linha e recusa parâmetros de paginação inválidos.
