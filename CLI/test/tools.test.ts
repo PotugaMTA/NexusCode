@@ -69,6 +69,25 @@ test('read reports missing files and directories', async () => {
   assert.match(directory.output, /directory/i);
 });
 
+test('Read reports the end of a file without repeating its last line', async () => {
+  const dir = workspace();
+  const result = await readTool.run(context(dir), { file_path: 'src/a.ts', offset: 3 });
+  assert.equal(result.summary, '0 lines');
+  assert.match(result.output, /beyond.*2 lines/i);
+  assert.doesNotMatch(result.output, /export const b/);
+});
+
+test('Read rejects invalid pagination instead of producing misleading line numbers', async () => {
+  const dir = workspace();
+  for (const value of [0, -1, 1.5, NaN, Infinity]) {
+    for (const key of ['offset', 'limit']) {
+      const result = await readTool.run(context(dir), { file_path: 'src/a.ts', [key]: value });
+      assert.equal(result.isError, true, `${key}=${value}`);
+      assert.match(result.output, /positive integer/);
+    }
+  }
+});
+
 test('write creates a file and backs up nothing', async () => {
   const dir = workspace();
   const ctx = context(dir);

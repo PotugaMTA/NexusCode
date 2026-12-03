@@ -1,7 +1,6 @@
 /** Session persistence: every conversation can be resumed. */
 import { existsSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import { ensureDir, paths } from './paths.ts';
 import type { Message } from './messages.ts';
 import type { TodoItem } from '../tools/types.ts';
@@ -118,12 +117,57 @@ export function loadSession(id: string): SessionData | null {
   const file = paths.session(id);
   if (!existsSync(file)) return null;
   try {
-    const raw = JSON.parse(readFileSync(file, 'utf8')) as SessionData;
-    if (raw.id !== id || !Array.isArray(raw.messages)) return null;
-    return { ...raw, version: raw.version ?? SESSION_VERSION };
+    return parseSession(JSON.parse(readFileSync(file, 'utf8')), id);
   } catch {
     return null;
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function nonnegative(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function validMessage(value: unknown): value is Message {
+  if (!isRecord(value) || (value.role !== 'user' && value.role !== 'assistant') || !Array.isArray(value.content)) return false;
+  if (value.reasoning !== undefined && typeof value.reasoning !== 'string') return false;
+  if (value.ts !== undefined && !nonnegative(value.ts)) return false;
+  return value.content.every((block: unknown) => {
+    if (!isRecord(block)) return false;
+    switch (block.type) {
+      case 'text': return typeof block.text === 'string';
+      case 'tool_use': return typeof block.id === 'string' && typeof block.name === 'string' && isRecord(block.input);
+      case 'tool_result': return typeof block.tool_use_id === 'string' && typeof block.content === 'string'
+        && (block.is_error === undefined || typeof block.is_error === 'boolean');
+      default: return false;
+    }
+  });
+}
+
+/** Treat persisted JSON as input, sharing validation between listing and resume. */
+function parseSession(raw: unknown, id: string): SessionData | null {
+  if (!isRecord(raw) || raw.id !== id || !Array.isArray(raw.messages) || !raw.messages.every(validMessage)) return null;
+  if (typeof raw.cwd !== 'string' || typeof raw.provider !== 'string' || !raw.provider
+    || typeof raw.model !== 'string' || !raw.model) return null;
+  if (raw.version !== undefined && raw.version !== SESSION_VERSION) return null;
+  const createdAt = raw.createdAt ?? 0;
+  const updatedAt = raw.updatedAt ?? createdAt;
+  const turns = raw.turns ?? 0;
+  if (!nonnegative(createdAt) || !nonnegative(updatedAt) || !nonnegative(turns) || !Number.isSafeInteger(turns)) return null;
+  const usage = raw.usage ?? { inputTokens: 0, outputTokens: 0, cost: 0 };
+  if (!isRecord(usage) || !nonnegative(usage.inputTokens) || !nonnegative(usage.outputTokens) || !nonnegative(usage.cost)) return null;
+  const todos = raw.todos ?? [];
+  if (!Array.isArray(todos) || !todos.every(item => isRecord(item) && typeof item.content === 'string'
+    && (item.status === 'pending' || item.status === 'in_progress' || item.status === 'completed')
+    && (item.activeForm === undefined || typeof item.activeForm === 'string'))) return null;
+  if (raw.title !== undefined && typeof raw.title !== 'string') return null;
+  return { id, cwd: raw.cwd, provider: raw.provider, model: raw.model, messages: raw.messages,
+    title: raw.title || titleFromMessages(raw.messages), createdAt, updatedAt, turns,
+    usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cost: usage.cost },
+    todos, version: SESSION_VERSION };
 }
 
 /** List recent sessions, optionally matching an ID, title, model or project path. */
@@ -135,8 +179,8 @@ export function listSessions(limit = 20, query = ''): SessionSummary[] {
   for (const name of readdirSync(dir)) {
     if (!name.endsWith('.json') || !SESSION_ID.test(name.slice(0, -5))) continue;
     try {
-      const data = JSON.parse(readFileSync(join(dir, name), 'utf8')) as SessionData;
-      if (data.id !== name.slice(0, -5) || !Array.isArray(data.messages)) continue;
+      const data = loadSession(name.slice(0, -5));
+      if (!data) continue;
       const summary = {
         id: data.id,
         title: data.title || titleFromMessages(data.messages ?? []),

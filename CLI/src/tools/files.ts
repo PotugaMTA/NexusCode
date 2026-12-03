@@ -46,6 +46,12 @@ export const readTool: Tool<{ file_path: string; offset?: number; limit?: number
   },
   title: (input) => `Read ${input.file_path}`,
   async run(ctx, input): Promise<ToolResult> {
+    for (const key of ['offset', 'limit'] as const) {
+      const value = input[key];
+      if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0)) {
+        return { isError: true, output: `${key} must be a positive integer.`, summary: 'invalid pagination' };
+      }
+    }
     const target = resolvePath(ctx.cwd, input.file_path);
     const rel = displayPath(ctx.cwd, target);
     let stat;
@@ -87,7 +93,16 @@ export const readTool: Tool<{ file_path: string; offset?: number; limit?: number
     const total = file.text.endsWith('\n') ? allLines.length - 1 : allLines.length;
     const offset = Math.max(1, Math.floor(input.offset ?? 1));
     const limit = Math.min(READ_MAX_LINES, Math.max(1, Math.floor(input.limit ?? READ_LINE_LIMIT)));
-    const from = Math.min(offset, Math.max(1, total));
+    if (offset > total) {
+      return {
+        output: file.truncated
+          ? `${rel}: offset ${offset} is beyond the ${total} lines in the read window; content was truncated at ${formatBytes(file.bytes)}.`
+          : `${rel}: offset ${offset} is beyond the end of the file (${total} lines).`,
+        summary: '0 lines',
+        display: { kind: 'read', file: rel, lines: 0, truncated: file.truncated },
+      };
+    }
+    const from = offset;
     const sliceEnd = Math.min(total, from + limit - 1);
     const slice = allLines.slice(from - 1, sliceEnd).join('\n');
     const more = sliceEnd < total;

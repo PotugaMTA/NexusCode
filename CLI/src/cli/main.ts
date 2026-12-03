@@ -739,6 +739,13 @@ async function main(): Promise<void> {
     return;
   }
 
+  const permissionMode = args.values.get('mode');
+  if (permissionMode && !['ask', 'accept-edits', 'plan', 'yolo'].includes(permissionMode)) {
+    process.stderr.write(`Unknown permission mode "${permissionMode}". Use ask, accept-edits, plan or yolo.\n`);
+    process.exitCode = 1;
+    return;
+  }
+
   if (args.values.get('cwd')) {
     const target = resolve(args.values.get('cwd')!);
     if (!existsSync(target)) {

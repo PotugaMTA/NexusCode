@@ -10,6 +10,16 @@ import { userMessage } from '../src/core/messages.ts';
 
 const cli = fileURLToPath(new URL('../src/cli/main.ts', import.meta.url));
 
+test('CLI rejects a misspelled permission mode before starting a session', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nexus-invalid-mode-'));
+  const result = spawnSync(process.execPath,
+    ['--experimental-strip-types', cli, '--mock', '-p', '--mode', 'paln', 'hello'],
+    { cwd: dir, env: { ...process.env, NEXUSCODE_HOME: dir }, input: '', encoding: 'utf8', timeout: 10000 });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Unknown permission mode.*paln/);
+  assert.match(result.stderr, /ask.*accept-edits.*plan.*yolo/);
+});
+
 test('print accepts piped UTF-8 alone or alongside an instruction, and rejects oversized input', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'nexus-pipe-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

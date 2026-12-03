@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retomada de sessões valida mensagens e metadados; sessões inválidas são ignoradas sem apagar o arquivo original, e metadados opcionais ausentes recebem valores padrão.
+- A CLI informa um erro ao receber um modo de permissão desconhecido, em vez de ignorar o argumento.
+- `Read` informa o fim do arquivo sem repetir a última linha e recusa parâmetros de paginação inválidos.
+
 - Regras permanentes de shell não liberam comandos compostos, expansões ou redirecionamentos sem aprovação individual.
 - Permissões de arquivos verificam caminhos reais de links/junctions e ancestrais de arquivos novos, mantendo bloqueios do caminho informado.
 - Atualização de `esbuild` para 0.28.2 elimina o alerta conhecido do servidor de desenvolvimento.
