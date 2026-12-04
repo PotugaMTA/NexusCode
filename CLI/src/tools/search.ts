@@ -156,12 +156,6 @@ export const grepTool: Tool<GrepInput> = {
   },
 };
 
-interface LsEntry {
-  name: string;
-  dir: boolean;
-  size?: number;
-}
-
 export const lsTool: Tool<{ path?: string; depth?: number; limit?: number }> = {
   name: 'LS',
   description:

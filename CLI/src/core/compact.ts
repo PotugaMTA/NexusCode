@@ -21,26 +21,36 @@ export interface CompactResult {
   error?: string;
 }
 
-/** Find a safe split point: a text-only user message, so tool pairs stay intact. */
+/**
+ * Find a safe split point: a text-only user message when possible, otherwise
+ * any message that does not carry tool results, so a split can never orphan a
+ * tool_use inside the kept window. Returns 0 when there is nothing to split,
+ * which callers read as "nothing old enough to compact".
+ */
 export function findSplitIndex(messages: Message[], keepRecent: number): number {
   const target = Math.max(1, messages.length - keepRecent);
-  for (let i = Math.min(target, messages.length - 1); i > 0; i -= 1) {
+  const start = Math.min(target, messages.length - 1);
+  for (let i = start; i > 0; i -= 1) {
     const message = messages[i]!;
     if (message.role !== 'user') continue;
     if (toolResults(message).length > 0) continue;
     if (textOf(message).trim() === '') continue;
     return i;
   }
-  // Fall back to the first message, keeping at least the last turn.
-  return Math.max(1, Math.min(target, messages.length - 1));
+  for (let i = start; i > 0; i -= 1) {
+    const message = messages[i]!;
+    if (message.role === 'user' && toolResults(message).length > 0) continue;
+    return i;
+  }
+  return 0;
 }
 
 export async function compactConversation(options: CompactOptions): Promise<CompactResult> {
   const before = estimateMessagesTokens(options.messages);
   const keepRecent = options.keepRecent ?? 6;
   const split = findSplitIndex(options.messages, keepRecent);
-  const older = options.messages.slice(0, split);
-  const recent = options.messages.slice(split);
+  const older = split > 0 ? options.messages.slice(0, split) : [];
+  const recent = split > 0 ? options.messages.slice(split) : options.messages;
   if (!older.length) {
     return { ok: false, messages: options.messages, before, after: before, error: 'Nothing old enough to compact.' };
   }

@@ -3,6 +3,7 @@
  * paste. Hand-rolled so the prompt can sit inside NexusCode's own layout.
  */
 import { createPainter, theme, stringWidth } from './theme.ts';
+import { truncate } from './layout.ts';
 
 const P = createPainter();
 
@@ -220,7 +221,6 @@ export class LineEditor {
   private searchDraft: string | null = null;
   private draft = '';
   private completion: { start: number; end: number; options: string[]; index: number } | null = null;
-  private rows: Row[] = [];
   private lastRows = 0;
   /** Row of the previous frame the cursor was left on (0 = first row). */
   private lastCursorRow = 0;
@@ -646,7 +646,9 @@ export function promptHint(width: number): string {
     ['@', 'files'],
     ['esc', 'interrupt'],
   ];
-  return items
+  const hint = items
     .map(([k, label]) => `${P.fg(theme().colors.dim)(k!)} ${P.fg(theme().colors.dim)(label!)}`)
     .join(P.fg(theme().colors.border)('   '));
+  // The hint sits on one row: cut it instead of letting it wrap the prompt.
+  return truncate(hint, Math.max(1, width));
 }

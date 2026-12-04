@@ -38,7 +38,14 @@ it requires no API key. The regular agent works in your current project director
 - Persistent conversations, context compaction and backups for undoing file edits.
 - File edits require a complete read of the original; partial reads cannot silently truncate your files.
 - Local runtimes and configurable cloud providers; MCP servers over stdio.
-- A Windows WPF companion that uses the same CLI engine and session history.
+- Custom slash commands from `.nexuscode/commands/*.md`, file-defined subagents
+  (`.nexuscode/agents/*.md` with `subagent_type`), lifecycle hooks (`PreToolUse`,
+  `PostToolUse`, `UserPromptSubmit`) and project memory (`/memory`, `#note`,
+  user-level `~/.nexuscode/NEXUSCODE.md`).
+- `/rewind` checkpoints per turn: list the saved turns and return the conversation
+  to the state before one of them, safely refusing when there is nothing to undo.
+- A Windows WPF companion that uses the same CLI engine and session history, with a
+  live plan/TODO panel and a per-answer token, cost and duration line.
 
 These are application-level permissions, not an operating-system sandbox.
 Read the [security and privacy boundaries](SECURITY.md) before granting broad access.
@@ -48,6 +55,7 @@ Read the [security and privacy boundaries](SECURITY.md) before granting broad ac
 - [Manual completo em português](CLI/README.md)
 - [Providers](CLI/docs/providers.md)
 - [Permissions](CLI/docs/permissions.md)
+- [Custom commands, hooks and memory](CLI/docs/extending.md)
 - [Architecture](CLI/docs/architecture.md)
 - [Contributing and local verification](CONTRIBUTING.md)
 - [Changelog](CLI/CHANGELOG.md)
@@ -67,6 +75,9 @@ The output is `Desktop/NexusCode.exe`. Running it requires the .NET Desktop Runt
 8 and Node.js 20.11+. The desktop starts in read-only mode; enable edits per
 conversation. Interactive command approvals require the CLI. Executables are
 build outputs and are not checked into Git.
+
+The plan the model keeps with `TodoWrite` appears above the composer, and the
+status bar reports tokens, estimated cost and duration for the last answer.
 
 Use **Modelos ↻** to discover models from the selected provider using the same
 configuration as the CLI. Streaming text is rendered in batches to reduce layout
@@ -91,6 +102,25 @@ npm run typecheck
 npm test
 npm run build
 npm run test:package
+```
+
+The desktop has its own startup smoke test: it launches the built executable in
+demo mode, waits for the window, checks the process still responds, and closes
+only the process it started.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Desktop/smoke.ps1
+```
+
+The plan/TODO panel is tested end to end without any model. `Desktop/test-plan.ps1`
+writes a saved session containing todos, opens it through the same path the sidebar
+uses (`MainWindow` → `Engine` → `nexuscode sessions --show`), and checks the
+rendered items, the completed counter, a live `TodoWrite` event, the usage line and
+the panel being cleared by **Nova conversa**. Removing either link makes the test
+fail, which is how the wiring is verified.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Desktop/test-plan.ps1
 ```
 
 GitHub Actions runs CLI checks on Windows, Linux and macOS with Node.js 22 and 24,

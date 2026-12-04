@@ -147,11 +147,28 @@ public partial class MainWindow : Window
     private async void SessionSelected(object sender, SelectionChangedEventArgs e)
     {
         if (selecting || busy || SessionList.SelectedItem is not SessionItem selected || selected.Id == sessionId) return;
+        if (await OpenConversationAsync(selected.Id))
+        {
+            selecting = true;
+            SessionList.SelectedItem = selected;
+            selecting = false;
+        }
+        else
+        {
+            selecting = true;
+            SessionList.SelectedItem = SessionList.Items.OfType<SessionItem>().FirstOrDefault(item => item.Id == sessionId);
+            selecting = false;
+        }
+    }
+
+    /// <summary>Open a saved conversation; the sidebar and the plan test share this path.</summary>
+    internal async Task<bool> OpenConversationAsync(string id)
+    {
         SetBusy(true);
         SetStatus("Abrindo conversa…");
         try
         {
-            var conversation = await engine.ConversationAsync(project, selected.Id, lifetime.Token);
+            var conversation = await engine.ConversationAsync(project, id, lifetime.Token);
             var savedProvider = Array.Find(availableProviders, item => item.Id == conversation.Provider);
             if (savedProvider is null && conversation.Provider != Demo.Id)
                 throw new InvalidOperationException("Esta conversa usa um provedor que precisa ser aberto pela CLI.");
@@ -161,22 +178,22 @@ public partial class MainWindow : Window
             SetProject(conversation.Cwd);
             SetProvider(savedProvider ?? Demo, conversation.Model);
             foreach (var message in conversation.Messages) AddMessage(message.Role == "user", message.Text);
+            RenderPlan(conversation.Todos ?? []);
             sessionId = conversation.Id;
-            selecting = true;
-            SessionList.SelectedItem = selected;
-            selecting = false;
             SetStatus("Conversa aberta");
             TranscriptScroll.ScrollToEnd();
+            return true;
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
         catch (Exception error)
         {
             SetStatus(error.Message);
             AddActivity("Histórico", error.Message, true);
             ShowActivity(true);
-            selecting = true;
-            SessionList.SelectedItem = SessionList.Items.OfType<SessionItem>().FirstOrDefault(item => item.Id == sessionId);
-            selecting = false;
+            return false;
         }
         finally { SetBusy(false); }
     }
@@ -208,7 +225,7 @@ public partial class MainWindow : Window
             sessionId = result.SessionId ?? sessionId;
             FlushText();
             if (reply is null && result.Result is { Length: > 0 } text) AddMessage(false, text);
-            SetStatus("Resposta concluída");
+            SetStatus(DescribeResult(result));
         }
         catch (OperationCanceledException)
         {
@@ -253,28 +270,80 @@ public partial class MainWindow : Window
 
         void OnEvent(EngineEvent item)
         {
-            switch (item.Type)
+            if (item.Type == "text" && item.Text is { Length: > 0 } delta)
             {
-                case "text" when item.Text is { Length: > 0 } delta:
-                    pendingText.Append(delta);
-                    SetStatus("Recebendo resposta…");
-                    break;
-                case "tool_use":
-                    AddActivity(item.Name ?? "Ferramenta", "Em execução");
-                    SetStatus($"Executando {item.Name}…");
-                    break;
-                case "tool_result":
-                    AddActivity(item.Name ?? "Ferramenta", item.Summary ?? "Concluído", item.Ok == false);
-                    break;
-                case "warning":
-                    AddActivity("Aviso", item.Message ?? "", true);
-                    break;
-                case "result":
-                    sessionId = item.SessionId ?? sessionId;
-                    break;
+                pendingText.Append(delta);
+                SetStatus("Recebendo resposta…");
+                return;
             }
+            ApplyEvent(item);
         }
     }
+
+    /// <summary>Everything a streamed event changes in the UI (the plan test calls this directly).</summary>
+    internal void ApplyEvent(EngineEvent item)
+    {
+        switch (item.Type)
+        {
+            case "tool_use":
+                AddActivity(item.Name ?? "Ferramenta", "Em execução");
+                SetStatus($"Executando {item.Name}…");
+                break;
+            case "tool_result":
+                if (item.Name == "TodoWrite" && item.Ok == true && item.Todos is not null) RenderPlan(item.Todos);
+                AddActivity(item.Name ?? "Ferramenta", item.Summary ?? "Concluído", item.Ok == false);
+                break;
+            case "warning":
+                AddActivity("Aviso", item.Message ?? "", true);
+                break;
+            case "result":
+                sessionId = item.SessionId ?? sessionId;
+                break;
+        }
+    }
+
+    /// <summary>Tokens, cost and duration of the last turn, like the CLI's usage line.</summary>
+    private static string DescribeResult(EngineEvent result)
+    {
+        var parts = new List<string> { "Resposta concluída" };
+        var tokens = (result.InputTokens ?? 0) + (result.OutputTokens ?? 0);
+        if (tokens > 0) parts.Add($"{tokens:N0} tokens");
+        if (result.CostUsd is { } cost && cost > 0) parts.Add($"US$ {cost:0.0000}");
+        if (result.DurationMs is { } duration && duration > 0) parts.Add($"{duration / 1000:0.0}s");
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>Show the session plan, mirroring TodoWrite in the CLI.</summary>
+    private void RenderPlan(IReadOnlyList<TodoItem> items)
+    {
+        var plan = PlanModel.Build(items);
+        PlanItems.Children.Clear();
+        PlanCount.Text = plan.Counter;
+        PlanPanel.Visibility = plan.Visible ? Visibility.Visible : Visibility.Collapsed;
+        for (var index = 0; index < plan.Items.Count; index += 1)
+        {
+            var entry = plan.Items[index];
+            var block = new TextBlock
+            {
+                Text = $"{entry.Glyph}  {entry.Content}",
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = Brush(entry.BrushKey),
+                Margin = new Thickness(0, 1, 0, 1),
+            };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(block, $"PlanItem-{index}");
+            System.Windows.Automation.AutomationProperties.SetName(block, $"{entry.Status}: {entry.Content}");
+            PlanItems.Children.Add(block);
+        }
+    }
+
+    /// <summary>The rendered plan read from the live panel (used by the plan test).</summary>
+    internal (bool Visible, string Counter, string[] Items) PlanState() => (
+        PlanPanel.Visibility == Visibility.Visible,
+        PlanCount.Text ?? string.Empty,
+        PlanItems.Children.OfType<TextBlock>().Select(block => block.Text).ToArray());
+
+    /// <summary>Same path as the "Nova conversa" button (used by the plan test).</summary>
+    internal void StartNewConversation() => NewClick(this, new RoutedEventArgs());
 
     private TextBox AddMessage(bool fromUser, string text, bool scroll = true)
     {
@@ -421,6 +490,7 @@ public partial class MainWindow : Window
         SessionList.SelectedIndex = -1;
         selecting = false;
         Transcript.Children.Clear();
+        RenderPlan([]);
         Welcome.Visibility = Visibility.Visible;
         PromptBox.Clear();
         EditBox.IsChecked = false;

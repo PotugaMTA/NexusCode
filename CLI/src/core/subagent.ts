@@ -61,6 +61,7 @@ export async function runSubagent(options: SubagentOptions, request: SubagentReq
   let toolCalls = 0;
   let stopReason = 'end_turn';
   let error: string | undefined;
+  const allowedTools = new Set(options.tools.map(tool => tool.name));
 
   const generator = runAgent({
     provider: options.provider,
@@ -72,7 +73,13 @@ export async function runSubagent(options: SubagentOptions, request: SubagentReq
     maxTokens: options.maxTokens,
     temperature: options.temperature,
     signal: options.signal,
-    executeTool: options.executeTool,
+    executeTool: async call => {
+      if (!allowedTools.has(call.name)) return {
+        call, durationMs: 0, denied: true,
+        result: { isError: true, output: `Tool ${call.name} is not allowed for this subagent.`, summary: 'tool not allowed' },
+      };
+      return options.executeTool(call);
+    },
     retries: 1,
   });
 

@@ -1,6 +1,8 @@
 Desktop/src/bin/
 Desktop/src/obj/
 Desktop/src/publish/
+Desktop/tests/bin/
+Desktop/tests/obj/
 Desktop/*.pdb
 Desktop/*.exe
 **/node_modules/

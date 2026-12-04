@@ -5,6 +5,7 @@ import { ensureDir, paths } from './paths.ts';
 import type { Message } from './messages.ts';
 import type { TodoItem } from '../tools/types.ts';
 import { textOf } from './messages.ts';
+import type { Checkpoint } from './checkpoints.ts';
 
 export interface SessionUsage {
   inputTokens: number;
@@ -22,6 +23,8 @@ export interface SessionData {
   updatedAt: number;
   messages: Message[];
   todos: TodoItem[];
+  /** Points `/rewind` can return to, oldest first. */
+  checkpoints: Checkpoint[];
   usage: SessionUsage;
   turns: number;
   version: number;
@@ -84,6 +87,7 @@ export function createSession(input: {
     updatedAt: now,
     messages: [],
     todos: [],
+    checkpoints: [],
     usage: { inputTokens: 0, outputTokens: 0, cost: 0 },
     turns: 0,
     version: SESSION_VERSION,
@@ -164,10 +168,17 @@ function parseSession(raw: unknown, id: string): SessionData | null {
     && (item.status === 'pending' || item.status === 'in_progress' || item.status === 'completed')
     && (item.activeForm === undefined || typeof item.activeForm === 'string'))) return null;
   if (raw.title !== undefined && typeof raw.title !== 'string') return null;
+  // Checkpoints are additive: drop malformed entries instead of rejecting a session.
+  const checkpoints: Checkpoint[] = Array.isArray(raw.checkpoints)
+    ? raw.checkpoints.filter((item): item is Checkpoint => isRecord(item)
+      && nonnegative(item.turn) && Number.isSafeInteger(item.turn)
+      && nonnegative(item.index) && Number.isSafeInteger(item.index)
+      && nonnegative(item.at) && typeof item.label === 'string')
+    : [];
   return { id, cwd: raw.cwd, provider: raw.provider, model: raw.model, messages: raw.messages,
     title: raw.title || titleFromMessages(raw.messages), createdAt, updatedAt, turns,
     usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cost: usage.cost },
-    todos, version: SESSION_VERSION };
+    todos, checkpoints, version: SESSION_VERSION };
 }
 
 /** List recent sessions, optionally matching an ID, title, model or project path. */

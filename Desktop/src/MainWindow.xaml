@@ -101,6 +101,7 @@
       <Grid Grid.Column="1">
         <Grid.RowDefinitions>
           <RowDefinition Height="64" />
+          <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -115,7 +116,20 @@
           </Grid>
         </Border>
 
-        <Grid Grid.Row="1">
+        <Border x:Name="PlanPanel" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource SurfaceBrush}"
+                BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="24,9">
+          <StackPanel MaxWidth="820">
+            <DockPanel>
+              <TextBlock x:Name="PlanCount" DockPanel.Dock="Right" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+              <TextBlock Text="PLANO" Style="{StaticResource Caption}" Foreground="{StaticResource AccentBrush}" />
+            </DockPanel>
+            <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="PlanItems" Margin="0,5,0,0" />
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2">
           <ScrollViewer x:Name="TranscriptScroll" ScrollChanged="TranscriptScrolled" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel x:Name="Transcript" MaxWidth="820" Margin="24,20,24,12" />
           </ScrollViewer>
@@ -149,7 +163,7 @@
           </Grid>
         </Grid>
 
-        <Border Grid.Row="2" MaxWidth="820" Margin="24,6,24,18" Background="{StaticResource SurfaceBrush}"
+        <Border Grid.Row="3" MaxWidth="820" Margin="24,6,24,18" Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="13" Padding="12">
           <StackPanel>
             <Grid>

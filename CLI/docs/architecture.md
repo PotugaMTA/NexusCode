@@ -28,6 +28,9 @@ reutilizar exatamente o mesmo loop no modo interativo (`app.ts`), no modo `-p`
 | `src/cli/ui.ts` | banner, cartões de ferramenta, diff, diálogo de permissão |
 | `src/core/agent.ts` | loop de turnos, retry, agregação de uso |
 | `src/core/tool-runner.ts` | gate de permissão + execução + normalização de erro |
+| `src/core/agent-files.ts` | subagentes definidos em `.nexuscode/agents/*.md` |
+| `src/core/checkpoints.ts` | checkpoints por turno usados por `/rewind` |
+| `src/core/hooks.ts` | hooks `PreToolUse`/`PostToolUse`/`UserPromptSubmit` |
 | `src/core/compact.ts` | resumo de contexto com ponto de corte seguro |
 | `src/core/sessions.ts` | persistência de mensagens, plano e custo |
 | `src/core/backups.ts` | backups por sessão e `/undo` |
@@ -69,7 +72,15 @@ gerar ruído.
 - **Novo provedor**: implemente `LlmProvider` e adicione ao `createProvider` em
   `src/llm/index.ts`, mais a URL padrão e o label.
 - **Novo comando de barra**: adicione um `SlashCommand` em `src/commands/index.ts`;
-  ações que mexem no app passam pela interface `CommandHost`.
+  ações que mexem no app passam pela interface `CommandHost`. Comandos do usuário
+  vêm de arquivos (`src/commands/custom.ts`) e não precisam de código.
+- **Subagente em arquivo**: nenhum código — `.nexuscode/agents/*.md` é lido por
+  `src/core/agent-files.ts` e vira `subagent_type` na ferramenta `Task`.
+- **Hooks**: `src/core/hooks.ts` executa comandos de shell em `PreToolUse`,
+  `PostToolUse` e `UserPromptSubmit`; o `tool-runner` chama antes/depois da
+  ferramenta e o `App` antes do turno. Código 2 bloqueia a ação.
+- **Memória**: `src/core/memory.ts` lê e escreve os arquivos de instrução;
+  `findMemoryFiles` (em `project.ts`) os injeta no prompt em cada turno.
 - **Novo tema**: adicione um `Theme` em `src/ui/theme.ts`; nada mais precisa mudar.
 - **Novo MCP**: só configuração — nenhum código.
 

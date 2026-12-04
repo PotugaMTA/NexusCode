@@ -3,16 +3,16 @@
  */
 import './early.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { homedir } from 'node:os';
 
 import { loadConfig, saveConfig, getConfigValue, setConfigValue, defaultModelFor, DEFAULT_CONFIG, type Config, type PermissionMode } from '../core/config.ts';
-import { credentialFor, isKeyless, maskKey, removeCredential } from '../core/auth.ts';
+import { credentialFor, isKeyless, removeCredential } from '../core/auth.ts';
 import { createProvider, providerLabel, PROVIDER_LABELS, PROVIDER_PRESETS } from '../llm/index.ts';
-import { MODELS, modelsFor, resolveModel } from '../core/models.ts';
+import { MODELS } from '../core/models.ts';
 import { setTheme, THEMES, detectColorSupport, setColorSupport, theme, createPainter, type ThemeName } from '../ui/theme.ts';
-import { latestSession, listSessions, loadSession, createSession, deleteSession, saveSession, resolveSessionCwd, type SessionData } from '../core/sessions.ts';
-import { paths, ensureState, stateDir } from '../core/paths.ts';
+import { latestSession, listSessions, loadSession, createSession, deleteSession, resolveSessionCwd, type SessionData } from '../core/sessions.ts';
+import { paths, ensureState } from '../core/paths.ts';
 import { registerTools } from '../tools/index.ts';
 import { loadMcpServers } from '../mcp/client.ts';
 import { runChecks, printDoctor, authStatus } from './doctor.ts';
@@ -27,8 +27,7 @@ import { TerminalUI } from './ui.ts';
 import { App } from './app.ts';
 import { runPrint, type OutputFormat } from './print.ts';
 import { createDemoWorkspace } from './demo.ts';
-import { buildSystemPrompt } from '../core/prompt.ts';
-import { clearProjectSnapshotCache, projectSnapshotAsync } from '../core/project.ts';
+import { clearProjectSnapshotCache } from '../core/project.ts';
 import { BRAND } from '../ui/brand.ts';
 import { box, padEnd, truncate } from '../ui/layout.ts';
 import { parseArgs, type ParsedArgs } from './args.ts';
@@ -718,7 +717,7 @@ function runSessionsCommand(args: ParsedArgs): void {
     const messages = session.messages.map((message) => ({ role: message.role, text: textOf(message) }))
       .filter((message) => message.text.trim());
     if (format === 'json') {
-      process.stdout.write(`${JSON.stringify({ id, title, cwd, provider, model, messages })}\n`);
+      process.stdout.write(`${JSON.stringify({ id, title, cwd, provider, model, messages, todos: session.todos })}\n`);
     } else {
       process.stdout.write(`${title}\n\n${messages.map(({ role, text }) => `${role}: ${text}`).join('\n\n')}\n`);
     }

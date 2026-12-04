@@ -22,6 +22,19 @@ export interface ProviderConfig {
   headers?: Record<string, string>;
 }
 
+/** One shell command run around tool calls or prompts. */
+export interface HookMatcher {
+  /** Regular expression over the tool name. Empty or `*` matches every tool. */
+  matcher?: string;
+  command: string;
+}
+
+export interface HookConfig {
+  PreToolUse?: HookMatcher[];
+  PostToolUse?: HookMatcher[];
+  UserPromptSubmit?: HookMatcher[];
+}
+
 export interface Config {
   version: 1;
   provider: string;
@@ -62,6 +75,8 @@ export interface Config {
     animations: boolean;
   };
   shell?: string;
+  /** Lifecycle hooks; see docs/extending.md. They run with your permissions. */
+  hooks?: HookConfig;
   mcpServers: Record<string, McpServerConfig>;
   providers: Record<string, ProviderConfig>;
   telemetry: false;
@@ -100,6 +115,7 @@ export const DEFAULT_CONFIG: Config = {
     markdown: true,
     animations: true,
   },
+  hooks: {},
   mcpServers: {},
   providers: {},
   telemetry: false,
@@ -193,7 +209,7 @@ export function saveConfig(config: Config): void {
 
 const PATH_KEYS = new Set([
   'version', 'provider', 'model', 'smallModel', 'theme', 'shell', 'telemetry',
-  'permissions', 'agent', 'context', 'ui', 'mcpServers', 'providers',
+  'permissions', 'agent', 'context', 'ui', 'hooks', 'mcpServers', 'providers',
 ]);
 
 /** Read a dotted path like ui.statusline or permissions.mode. */

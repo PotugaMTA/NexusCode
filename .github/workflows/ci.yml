@@ -59,6 +59,8 @@ jobs:
         working-directory: CLI
       - run: ./Desktop/build.ps1
         shell: pwsh
+      - run: ./Desktop/test-plan.ps1
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
           name: NexusCode-Windows-x64

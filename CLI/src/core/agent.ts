@@ -65,7 +65,6 @@ export async function* runAgent(options: AgentRunOptions): AsyncGenerator<AgentE
     let text = '';
     let reasoning = '';
     let stop: StopReason = 'end_turn';
-    let usage: Usage | null = null;
     let attempt = 0;
 
     for (;;) {
@@ -102,7 +101,6 @@ export async function* runAgent(options: AgentRunOptions): AsyncGenerator<AgentE
               break;
             }
             case 'usage':
-              usage = event.usage;
               yield { type: 'usage', usage: event.usage };
               break;
             case 'stop':

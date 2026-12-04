@@ -46,9 +46,9 @@ export function center(text: string, width: number): string {
 
 /**
  * Word-wrap text that may contain ANSI sequences, preserving existing hard
- * newlines. Indentation on the first line is repeated on continuation lines.
+ * newlines. Callers add their own indentation to continuation lines.
  */
-export function wrap(text: string, width: number, indent = ''): string[] {
+export function wrap(text: string, width: number): string[] {
   const max = Math.max(10, width);
   const out: string[] = [];
   for (const rawLine of text.split('\n')) {

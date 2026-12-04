@@ -13,7 +13,7 @@ import { defaultModelFor, saveConfig, type Config } from '../core/config.ts';
 import { modelsFor, resolveModel } from '../core/models.ts';
 import { discoverModels } from '../core/discovery.ts';
 import { localSetupHint, probeLocalRuntimes, type LocalRuntime } from '../core/local.ts';
-import { PROVIDER_PRESETS, providerLabel, type ProviderGroup } from '../llm/index.ts';
+import { PROVIDER_PRESETS, providerLabel } from '../llm/index.ts';
 import { renderMark } from '../ui/logo.ts';
 import { BRAND } from '../ui/brand.ts';
 import type { TerminalUI } from './ui.ts';
@@ -203,7 +203,6 @@ export async function runOnboarding(ui: TerminalUI, config: Config, configPath: 
   let provider = 'groq';
   let model = '';
   let baseURL: string | undefined;
-  let usedKey = '';
 
   if (group === 'local') {
     const options = local.map((runtime) => ({
@@ -226,7 +225,7 @@ export async function runOnboarding(ui: TerminalUI, config: Config, configPath: 
   } else if (group === 'custom') {
     baseURL = (await promptPlain(ui, 'Base URL (ex: http://localhost:8000/v1)')) || 'http://localhost:8000/v1';
     provider = 'custom';
-    usedKey = await askKey(ui, provider);
+    await askKey(ui, provider);
     model = (await promptPlain(ui, 'Nome do modelo')) || 'local-model';
   } else {
     const presets = PROVIDER_PRESETS.filter((preset) => preset.group === group);
@@ -244,7 +243,7 @@ export async function runOnboarding(ui: TerminalUI, config: Config, configPath: 
     provider = chosen || presets[0]!.id;
     const preset = PROVIDER_PRESETS.find((item) => item.id === provider);
     if (preset?.keyUrl) ui.hint(`chave: https://${preset.keyUrl}`);
-    usedKey = await askKey(ui, provider);
+    await askKey(ui, provider);
     model = await chooseCloudModel(ui, provider, config);
   }
 

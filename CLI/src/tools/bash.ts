@@ -4,7 +4,15 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { dangerousCommand } from '../core/permissions.ts';
 import { truncateText } from '../core/messages.ts';
-import type { Tool, ToolContext, ToolResult } from './types.ts';
+import type { Tool, ToolResult } from './types.ts';
+
+export const DEFAULT_TIMEOUT_MS = 120_000;
+export const MAX_TIMEOUT_MS = 600_000;
+
+/** Clamp a requested timeout into what the tool actually enforces. */
+export function resolveTimeout(requested?: number): number {
+  return Math.max(1000, Math.min(requested ?? DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS));
+}
 
 export interface ShellSpec {
   file: string;
@@ -75,7 +83,7 @@ export async function runCommand(
 ): Promise<CommandResult> {
   const shell = options.shell ?? detectShell();
   const started = Date.now();
-  const timeoutMs = Math.max(1000, Math.min(options.timeoutMs ?? 120_000, 600_000));
+  const timeoutMs = resolveTimeout(options.timeoutMs);
 
   return new Promise<CommandResult>((resolve) => {
     let child;
@@ -181,7 +189,7 @@ export const bashTool: Tool<{ command: string; timeout?: number; description?: s
     type: 'object',
     properties: {
       command: { type: 'string', description: 'The command line to run.' },
-      timeout: { type: 'number', description: 'Timeout in milliseconds (default 120000, max 600000).' },
+      timeout: { type: 'number', description: `Timeout in milliseconds (default ${DEFAULT_TIMEOUT_MS}, min 1000, max ${MAX_TIMEOUT_MS}).` },
       description: { type: 'string', description: 'Short human description of what this does.' },
     },
     required: ['command'],
@@ -210,9 +218,11 @@ export const bashTool: Tool<{ command: string; timeout?: number; description?: s
       };
     }
     if (result.timedOut) {
+      const limit = resolveTimeout(input.timeout);
+      const tail = [result.stdout, result.stderr].filter((part) => part.trim().length > 0).join('\n');
       return {
         isError: true,
-        output: `Command timed out after ${Math.round((input.timeout ?? 120_000) / 1000)}s and was killed.\n$ ${command}\n${truncateText(result.stdout, 4000)}`,
+        output: `Command timed out after ${(limit / 1000).toFixed(1)}s and was killed.\n$ ${command}\n${truncateText(tail, 4000)}`,
         summary: 'timed out',
         display: {
           kind: 'command',

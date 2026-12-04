@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { displayPath, dirExists } from './fsutil.ts';
+import { paths } from './paths.ts';
 
 const exec = promisify(execFile);
 
@@ -73,6 +74,16 @@ export function findMemoryFiles(cwd: string): MemoryFile[] {
     const parent = resolve(dir, '..');
     if (parent === dir) break;
     dir = parent;
+  }
+  // User-level memory applies to every project; it is loaded last so the
+  // project's own instructions take precedence in the prompt.
+  const global = paths.memory();
+  if (!seen.has(global) && existsSync(global)) {
+    try {
+      found.push({ path: global, content: readFileSync(global, 'utf8').slice(0, 20_000) });
+    } catch {
+      /* unreadable */
+    }
   }
   return found;
 }

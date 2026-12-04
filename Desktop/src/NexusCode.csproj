@@ -13,4 +13,7 @@
     <Resource Include="../../CLI/assets/logo-256.png" Link="Assets/Logo.png" />
     <EmbeddedResource Include="../../CLI/dist/cli.js" LogicalName="NexusCode.Engine" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NexusCode.Desktop.Tests" />
+  </ItemGroup>
 </Project>

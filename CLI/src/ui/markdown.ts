@@ -71,7 +71,6 @@ export class MarkdownStream {
   private inCode = false;
   private codeLang = '';
   private codeLines = 0;
-  private started = false;
   private wroteFirst = false;
   private opts: Required<MarkdownOptions>;
 

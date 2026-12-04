@@ -2,6 +2,7 @@
 import { BRAND } from '../ui/brand.ts';
 import type { PermissionMode } from './config.ts';
 import type { MemoryFile, ProjectSnapshot } from './project.ts';
+import type { AgentFile } from './agent-files.ts';
 import { displayPath } from './fsutil.ts';
 
 export interface PromptOptions {
@@ -12,6 +13,8 @@ export interface PromptOptions {
   mode: PermissionMode;
   tools: string[];
   memory?: MemoryFile[];
+  /** File-defined subagents the model can delegate to by name. */
+  agents?: AgentFile[];
   isDemo?: boolean;
 }
 
@@ -56,9 +59,16 @@ export function buildSystemPrompt(options: PromptOptions): string {
   if (options.provider === 'nexuslocal') {
     return 'Responda em português. Para pedidos de código, escreva uma função Python.';
   }
-  const memorySections = (options.memory ?? [])
+  // Callers may pass memory explicitly; otherwise use what the snapshot found.
+  const memorySections = (options.memory ?? options.snapshot.memory ?? [])
     .map((file) => `\n<file path="${displayPath(options.cwd, file.path)}">\n${file.content.trim()}\n</file>`)
     .join('\n');
+
+  const agentSection = options.agents?.length
+    ? `# Subagents\nUse Task with \`subagent_type\` when one of these fits; the built-in "explore" and "general" kinds always work.\n` +
+      options.agents.map((agent) => `- \`${agent.name}\` (${agent.source}) — ${agent.description}`).join('\n') +
+      '\n\n'
+    : '';
 
   const identity = options.isDemo
     ? `You are NexusCode, running in DEMO MODE inside a throwaway sandbox. The tools are real but the directory is temporary.`
@@ -90,7 +100,7 @@ ${MODE_RULES[options.mode]}
 - Do not commit, push, or rewrite git history unless the user asks.
 - Stay inside the working directory unless the user asks otherwise. Ask before touching anything outside it.
 
-# Output style
+${agentSection}# Output style
 - Answer in the user's language. Default to English when the request is ambiguous.
 - This is a terminal: prefer short paragraphs, lists and fenced code blocks. Avoid wide tables.
 - After an edit, summarise what changed in one or two sentences — do not paste the whole diff back.

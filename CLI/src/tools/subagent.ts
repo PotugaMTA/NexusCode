@@ -5,6 +5,7 @@ export interface TaskInput extends Record<string, unknown> {
   description: string;
   prompt: string;
   kind?: 'explore' | 'general';
+  subagent_type?: string;
 }
 
 export const taskTool: Tool<TaskInput> = {
@@ -31,10 +32,16 @@ export const taskTool: Tool<TaskInput> = {
         enum: ['explore', 'general'],
         description: 'explore = read-only and parallel-safe; general = may edit files. Default general.',
       },
+      subagent_type: {
+        type: 'string',
+        description:
+          'Optional name of a specialised agent defined in .nexuscode/agents or ~/.nexuscode/agents. ' +
+          'It brings its own instructions, tool allow-list and model. Omit to use the built-in explore/general agent.',
+      },
     },
     required: ['description', 'prompt'],
   },
-  title: (input) => `Task(${input.kind ?? 'general'}) ${input.description ?? ''}`,
+  title: (input) => `Task(${input.subagent_type || input.kind || 'general'}) ${input.description ?? ''}`,
   async run(ctx, input): Promise<ToolResult> {
     const description = String(input.description ?? '').trim();
     const prompt = String(input.prompt ?? '').trim();
@@ -49,9 +56,10 @@ export const taskTool: Tool<TaskInput> = {
       };
     }
     const kind = input.kind === 'explore' ? 'explore' : 'general';
-    ctx.onProgress?.(`subagent: ${description}`);
+    const agent = typeof input.subagent_type === 'string' ? input.subagent_type.trim() : '';
+    ctx.onProgress?.(`subagent: ${agent || description}`);
     const started = Date.now();
-    const result = await ctx.runSubagent({ description, prompt, kind });
+    const result = await ctx.runSubagent({ description, prompt, kind, ...(agent ? { agent } : {}) });
     return {
       ...result,
       summary: result.summary ? `${result.summary} · ${Math.round((Date.now() - started) / 100) / 10}s` : result.summary,

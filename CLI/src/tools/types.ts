@@ -24,6 +24,8 @@ export interface SubagentRequest {
   description: string;
   prompt: string;
   kind?: 'explore' | 'general';
+  /** Name of a file-defined agent (`.nexuscode/agents/*.md`). */
+  agent?: string;
 }
 
 export interface SubagentDisplay {

@@ -44,6 +44,39 @@ function context(cwd: string, overrides: Partial<ToolContext> = {}): ToolContext
   };
 }
 
+test('editing a CRLF file keeps its line endings', async () => {
+  const dir = workspace();
+  const file = join(dir, 'crlf.txt');
+  writeFileSync(file, 'alpha\r\nbeta\r\ngamma\r\n');
+  const result = await editTool.run(context(dir), { file_path: 'crlf.txt', old_string: 'beta', new_string: 'BETA' });
+  assert.equal(result.isError, undefined);
+  assert.equal(readFileSync(file, 'utf8'), 'alpha\r\nBETA\r\ngamma\r\n');
+  // One line changed: the whole file was not rewritten by the edit.
+  assert.equal(result.summary, '+1 -1');
+});
+
+test('multi-edit matches and inserts CRLF without rewriting the file', async () => {
+  const dir = workspace();
+  const file = join(dir, 'crlf.ts');
+  writeFileSync(file, 'one\r\ntwo\r\n');
+  const result = await multiEditTool.run(context(dir), {
+    file_path: 'crlf.ts',
+    edits: [
+      { old_string: 'one\r\n', new_string: 'ONE\r\n' },
+      { old_string: 'two', new_string: 'TWO' },
+    ],
+  });
+  assert.equal(result.isError, undefined, result.output);
+  assert.equal(readFileSync(file, 'utf8'), 'ONE\r\nTWO\r\n');
+});
+
+test('a timeout below the minimum is reported with the enforced limit', async () => {
+  const dir = workspace();
+  const result = await bashTool.run(context(dir), { command: 'node -e "setTimeout(() => {}, 4000)"', timeout: 150 });
+  assert.equal(result.isError, true);
+  assert.match(result.output, /timed out after 1\.0s/);
+});
+
 test('read returns line numbers and honours offset', async () => {
   const dir = workspace();
   const ctx = context(dir);

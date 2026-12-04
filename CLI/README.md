@@ -238,6 +238,25 @@ Toda edição guarda backup em `~/.nexuscode/backups/<sessão>/`, então `/undo`
 
 As ferramentas aparecem como `mcp__github__<tool>` e passam pelo mesmo motor de permissões (categoria `execute`). `nexuscode mcp` lista o que carregou.
 
+## Estender
+
+Quatro extensões sem escrever código, detalhadas em [docs/extending.md](docs/extending.md):
+
+- **Subagentes em arquivo** — cada `.md` em `.nexuscode/agents/` ou `~/.nexuscode/agents/` define um subagente com `name`, `description`, `tools`/`model` opcionais e o corpo como system prompt; o modelo o chama via `Task` com `subagent_type`.
+- **Comandos próprios** — cada `.md` em `.nexuscode/commands/` (projeto) ou `~/.nexuscode/commands/` (usuário) vira um comando de barra, com frontmatter `description`/`argument-hint` e `$ARGUMENTS`, `$1`…`$9`.
+- **Hooks** — comandos de shell em `hooks.PreToolUse`, `hooks.PostToolUse` e `hooks.UserPromptSubmit`; recebem JSON no stdin e bloqueiam a ação com código `2`.
+- **Memória** — `/memory` lista os arquivos de instrução carregados, `/memory add <texto>` e `# texto` acrescentam uma linha ao `NEXUSCODE.md` do projeto. `~/.nexuscode/NEXUSCODE.md` vale para todos os projetos.
+
+Além disso, `/rewind` lista os turnos salvos e volta a conversa ao estado anterior a um deles (os arquivos ficam como estão; use `/undo` para edições).
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [{ "matcher": "Edit|Write", "command": "npx prettier --write ." }]
+  }
+}
+```
+
 ## Comandos
 
 | Comando | Função |
@@ -252,7 +271,9 @@ As ferramentas aparecem como `mcp__github__<tool>` e passam pelo mesmo motor de 
 | `nexuscode config get/set/list/path` | configuração |
 | `nexuscode models` / `theme` / `sessions` / `mcp` | catálogos |
 
-Dentro da sessão: `/help`, `/clear`, `/compact`, `/cost`, `/model`, `/provider`, `/theme`, `/permissions`, `/plan`, `/init`, `/resume`, `/sessions`, `/export`, `/doctor`, `/about`, `/login`, `/logout`, `/tools`, `/mcp`, `/status`, `/undo`, `/config`, `/shortcuts`, `/quit`.
+Dentro da sessão: `/help`, `/clear`, `/compact`, `/cost`, `/model`, `/provider`, `/theme`, `/permissions`, `/plan`, `/init`, `/memory`, `/rewind`, `/resume`, `/sessions`, `/export`, `/doctor`, `/about`, `/login`, `/logout`, `/tools`, `/mcp`, `/status`, `/undo`, `/config`, `/shortcuts`, `/quit`.
+
+Além desses, qualquer arquivo em `.nexuscode/commands/` vira um comando (`/review`, `/git:commit`, …) — veja [Comandos próprios, hooks e memória](docs/extending.md).
 
 ## Configuração
 
@@ -277,6 +298,7 @@ Dentro da sessão: `/help`, `/clear`, `/compact`, `/cost`, `/model`, `/provider`
   },
   "context": { "autoCompact": true, "compactAt": 0.82, "keepRecentMessages": 6 },
   "ui": { "logo": true, "tips": true, "statusline": true, "reasoning": false, "markdown": true, "animations": true },
+  "hooks": {},
   "mcpServers": {},
   "providers": {},
   "telemetry": false

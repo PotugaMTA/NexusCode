@@ -10,7 +10,7 @@ import { renderMark } from '../ui/logo.ts';
 import { Spinner } from '../ui/spinner.ts';
 import { readKey } from '../ui/input.ts';
 import { formatTokens, renderStatusline, type StatusInfo } from '../ui/statusline.ts';
-import type { ApprovalRequest, Decision, DiffHunk, ToolDisplay, ToolResult } from '../tools/types.ts';
+import type { ApprovalRequest, Decision, ToolDisplay, ToolResult } from '../tools/types.ts';
 import { BRAND } from '../ui/brand.ts';
 import { ChatScreen } from '../ui/screen.ts';
 
@@ -101,7 +101,7 @@ export class TerminalUI {
   userLine(text: string): void {
     const prefix = P.fg(theme().colors.primary)('❯ ');
     const available = this.columns - 2;
-    const lines = wrap(text, available, '  ');
+    const lines = wrap(text, available);
     this.line(`${prefix}${P.bold(P.fg(theme().colors.text)(lines[0] ?? ''))}`);
     for (const extra of lines.slice(1)) this.line(`  ${extra}`);
   }

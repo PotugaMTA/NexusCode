@@ -205,7 +205,7 @@ test('runSubagent returns the final report and counts tools', async () => {
       provider,
       model: 'm',
       system: 'parent',
-      tools: [],
+      tools: [{ name: 'Read', description: 'Read a file', input_schema: { type: 'object', properties: {} } }],
       signal: new AbortController().signal,
       maxTurns: 5,
       executeTool: async (call) => {

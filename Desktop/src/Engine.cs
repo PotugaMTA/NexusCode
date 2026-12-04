@@ -18,11 +18,19 @@ internal sealed record SessionItem(string Id, string Title, string Cwd, string M
 internal sealed record Message(string Role, string Text);
 internal sealed record ModelItem(string Id, string? Label);
 internal sealed record ProviderItem(string Id, string Label, string BaseURL, string Model, bool HasKey, bool Local, string? KeySource);
-internal sealed record Conversation(string Id, string Title, string Cwd, string Provider, string Model, Message[] Messages);
+internal sealed record TodoItem(string Content, string Status);
+internal sealed record Conversation(string Id, string Title, string Cwd, string Provider, string Model, Message[] Messages,
+    TodoItem[]? Todos = null);
 internal sealed record EngineEvent(string Type, string? Text, string? Name, string? Summary, string? Message,
     bool? Ok, string? Result,
     [property: JsonPropertyName("session_id")] string? SessionId,
-    [property: JsonPropertyName("is_error")] bool? IsError);
+    [property: JsonPropertyName("is_error")] bool? IsError,
+    [property: JsonPropertyName("cost_usd")] double? CostUsd = null,
+    [property: JsonPropertyName("duration_ms")] double? DurationMs = null,
+    [property: JsonPropertyName("input_tokens")] long? InputTokens = null,
+    [property: JsonPropertyName("output_tokens")] long? OutputTokens = null,
+    [property: JsonPropertyName("input")] JsonElement? Input = null,
+    TodoItem[]? Todos = null);
 
 internal sealed class Engine
 {

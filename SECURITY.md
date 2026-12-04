@@ -29,6 +29,16 @@ channel without publishing exploit details. Fixes target the latest source versi
   files and fetched pages are untrusted; prompt instructions are not enforcement.
 - MCP servers are separately installed programs and may have their own permissions
   and network behavior. Only configure servers you trust.
+- Hooks (`hooks` in the config) are shell commands that run around tool calls and
+  prompts with your account's permissions, including inside `-p` and subagents.
+  They are configuration, not a sandbox: treat the config file and any hook script
+  as code you are choosing to run. A hook can block a call by exiting with code 2.
+- Custom slash commands are plain Markdown prompts. They cannot execute shell
+  commands on their own, but a project can add one under `.nexuscode/commands/`,
+  so read a cloned repository's commands before running them.
+- Memory is instructions, not enforcement. Text in `NEXUSCODE.md`, `CLAUDE.md`,
+  `AGENTS.md` or a user-level `~/.nexuscode/NEXUSCODE.md` reaches the model but does
+  not grant tools or bypass the permission engine.
 - Cloud providers receive prompts and tool results included in the conversation.
   Local inference does not make `WebFetch`, shell commands or MCP servers offline.
 - Credentials saved by onboarding are stored as plaintext in `auth.json` under

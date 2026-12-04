@@ -11,13 +11,14 @@ export type Shell = 'bash' | 'zsh' | 'fish';
 export const SHELLS: Shell[] = ['bash', 'zsh', 'fish'];
 
 export const COMMANDS = [
-  'demo', 'doctor', 'auth', 'config', 'models', 'sessions', 'resume', 'init',
+  'demo', 'doctor', 'auth', 'login', 'logout', 'config', 'models', 'sessions', 'resume', 'init',
   'theme', 'mcp', 'providers', 'completion', 'delete', 'help',
 ];
 
 export const FLAGS = [
   '-p', '--print', '--stdin', '-c', '--continue', '-r', '--resume', '--yolo', '--dangerously-skip-permissions',
   '-m', '--model', '--provider', '--mode', '--theme', '--cwd', '--output-format',
+  '--quiet', '--mock', '--demo-slow', '--remote', '--no-network', '--shell', '--show', '--write',
   '--no-color', '-V', '--version', '-h', '--help',
 ];
 

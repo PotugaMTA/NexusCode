@@ -1,6 +1,7 @@
 /** Executes tool calls: permission gate, timing, error normalisation. */
 import { dangerousCommand, evaluate, isSimpleShellCommand, suggestionFor, type PermissionDecision } from './permissions.ts';
-import type { Config } from './config.ts';
+import { runHooks } from './hooks.ts';
+import type { Config, HookConfig } from './config.ts';
 import type { ApprovalRequest, Decision, EditRecord, SubagentRequest, TodoItem, ToolResult } from '../tools/types.ts';
 import type { ToolUseBlock } from './messages.ts';
 import { getTool, permissionSubject, ruleSubject } from '../tools/index.ts';
@@ -24,6 +25,8 @@ export interface ToolRunnerOptions {
   subagentDepth?: number;
   /** Force a permission mode for this executor (read-only subagents use "plan"). */
   permissionModeOverride?: Config['permissions']['mode'];
+  /** User-configured shell hooks run before and after the tool executes. */
+  hooks?: HookConfig;
 }
 
 export interface ExecutedTool {
@@ -151,6 +154,27 @@ export function createToolExecutor(options: ToolRunnerOptions): ToolExecutor {
       };
     }
 
+    if (options.hooks?.PreToolUse?.length) {
+      const pre = await runHooks(
+        'PreToolUse',
+        { event: 'PreToolUse', tool: tool.name, input, cwd: options.cwd, sessionId: options.sessionId },
+        options.hooks,
+        options.signal,
+      );
+      if (pre.blocked || options.signal.aborted) {
+        return {
+          call,
+          denied: true,
+          durationMs: Date.now() - started,
+          result: {
+            isError: true,
+            output: options.signal.aborted ? 'Interrupted before the tool ran.' : `A PreToolUse hook blocked ${tool.name}: ${pre.reason}\nChange the call or ask the user how to proceed.`,
+            summary: 'blocked by hook',
+          },
+        };
+      }
+    }
+
     try {
       if (realTarget && await canonicalPath(realTarget) !== realTarget) {
         return { call, denied: true, durationMs: Date.now() - started,
@@ -173,6 +197,17 @@ export function createToolExecutor(options: ToolRunnerOptions): ToolExecutor {
         },
         input,
       );
+      if (options.hooks?.PostToolUse?.length) {
+        const post = await runHooks(
+          'PostToolUse',
+          { event: 'PostToolUse', tool: tool.name, input, cwd: options.cwd, sessionId: options.sessionId, result: result.summary ?? '' },
+          options.hooks,
+          options.signal,
+        );
+        if (post.output.trim()) {
+          result.output = `${result.output}\n\n<hook_output>\n${post.output}\n</hook_output>`;
+        }
+      }
       return { call, result, durationMs: Date.now() - started, denied: false, decision };
     } catch (error) {
       const message = (error as Error).message ?? String(error);

@@ -16,6 +16,9 @@ import { PROVIDER_PRESETS } from '../llm/index.ts';
 import { DEFAULT_TIPS } from '../ui/banner.ts';
 import { defaultModelFor } from '../core/config.ts';
 import type { CommandHost } from '../cli/host.ts';
+import { customSlashCommands } from './custom.ts';
+import { memoryCommand } from './memory.ts';
+import { rewindCommand } from './rewind.ts';
 
 const P = createPainter();
 
@@ -26,6 +29,8 @@ export interface SlashCommand {
   aliases?: string[];
   summary: string;
   usage?: string;
+  /** Built in, or loaded from `.nexuscode/commands` / the user commands dir. */
+  source?: 'builtin' | 'project' | 'user';
   run(host: CommandHost, args: string[]): Promise<CommandResult> | CommandResult;
 }
 
@@ -38,14 +43,17 @@ function section(title: string): string {
 }
 
 export const COMMANDS: SlashCommand[] = [
+  memoryCommand,
+  rewindCommand,
   {
     name: 'help',
     aliases: ['?'],
     summary: 'Show commands and keyboard shortcuts',
     run: (host) => {
-      const rows = COMMANDS.filter((cmd) => cmd.name !== 'quit').map((cmd) => {
+      const rows = slashCommands(host.cwd).filter((cmd) => cmd.name !== 'quit').map((cmd) => {
         const name = `${cmd.name}${cmd.usage ? ` ${cmd.usage}` : ''}`;
-        return `${P.fg(c().accent)(padEnd(name, 22))}${P.fg(c().muted)(cmd.summary)}`;
+        const origin = cmd.source && cmd.source !== 'builtin' ? P.fg(c().dim)(` · ${cmd.source}`) : '';
+        return `${P.fg(c().accent)(padEnd(name, 22))}${P.fg(c().muted)(cmd.summary)}${origin}`;
       });
       host.ui.blank();
       host.ui.lines(
@@ -549,20 +557,28 @@ export const COMMANDS: SlashCommand[] = [
   },
 ];
 
-export function findCommand(name: string): SlashCommand | undefined {
+/** Built-in commands plus the project's and the user's custom commands. */
+export function slashCommands(cwd?: string): SlashCommand[] {
+  const custom = cwd ? customSlashCommands(cwd) : [];
+  if (!custom.length) return COMMANDS;
+  const taken = new Set(COMMANDS.flatMap((cmd) => [cmd.name, ...(cmd.aliases ?? [])]));
+  return [...COMMANDS, ...custom.filter((cmd) => !taken.has(cmd.name))];
+}
+
+export function findCommand(name: string, cwd?: string): SlashCommand | undefined {
   const key = name.replace(/^\//, '').toLowerCase();
-  return COMMANDS.find((cmd) => cmd.name === key || cmd.aliases?.includes(key));
+  return slashCommands(cwd).find((cmd) => cmd.name === key || cmd.aliases?.includes(key));
 }
 
-export function commandNames(): string[] {
-  return COMMANDS.flatMap((cmd) => [cmd.name, ...(cmd.aliases ?? [])]).map((name) => `/${name}`);
+export function commandNames(cwd?: string): string[] {
+  return slashCommands(cwd).flatMap((cmd) => [cmd.name, ...(cmd.aliases ?? [])]).map((name) => `/${name}`);
 }
 
-export function parseCommandLine(input: string): { command: SlashCommand; args: string[] } | null {
+export function parseCommandLine(input: string, cwd?: string): { command: SlashCommand; args: string[] } | null {
   const trimmed = input.trim();
   if (!trimmed.startsWith('/')) return null;
   const [head, ...rest] = trimmed.split(/\s+/);
-  const command = findCommand(head ?? '');
+  const command = findCommand(head ?? '', cwd);
   if (!command) return null;
   return { command, args: rest };
 }

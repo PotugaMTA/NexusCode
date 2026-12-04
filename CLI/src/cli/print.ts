@@ -1,5 +1,7 @@
 /** Non-interactive mode: `nexuscode -p "…"`. Text or JSON on stdout. */
 import { createToolExecutor } from '../core/tool-runner.ts';
+import { runHooks } from '../core/hooks.ts';
+import { findAgentFile, loadAgentFiles, restrictToolSchemas } from '../core/agent-files.ts';
 import { runAgent } from '../core/agent.ts';
 import { runSubagent, subagentToolResult } from '../core/subagent.ts';
 import { buildSystemPrompt } from '../core/prompt.ts';
@@ -38,7 +40,20 @@ export interface PrintResult {
 export async function runPrint(options: PrintOptions): Promise<PrintResult> {
   const session = options.session ?? createSession({ cwd: options.cwd, provider: options.providerId, model: options.model });
   Object.assign(session, { cwd: options.cwd, provider: options.providerId, model: options.model });
-  session.messages.push(userMessage(options.prompt));
+  const promptHook = await runHooks(
+    'UserPromptSubmit',
+    { event: 'UserPromptSubmit', prompt: options.prompt, cwd: options.cwd, sessionId: session.id },
+    options.config.hooks,
+  );
+  if (promptHook.blocked) {
+    process.stderr.write(`  ✕ A UserPromptSubmit hook blocked this prompt: ${promptHook.reason}\n`);
+    saveSession(session);
+    return { session, text: '', isError: true };
+  }
+  const prompt = promptHook.output.trim()
+    ? `${options.prompt}\n\n<hook_output>\n${promptHook.output}\n</hook_output>`
+    : options.prompt;
+  session.messages.push(userMessage(prompt));
   session.turns += 1;
 
   const controller = new AbortController();
@@ -55,6 +70,7 @@ export async function runPrint(options: PrintOptions): Promise<PrintResult> {
       home: options.home,
       sessionId: session.id,
       config: options.config,
+      hooks: options.config.hooks,
       signal: controller.signal,
       sessionAllow: [],
       ask: async () => 'deny',
@@ -72,19 +88,34 @@ export async function runPrint(options: PrintOptions): Promise<PrintResult> {
         ? {
             runSubagent: async (request: SubagentRequest) => {
               const kind = request.kind ?? 'general';
+              const agent = request.agent ? findAgentFile(options.cwd, request.agent) : undefined;
+              if (request.agent && !agent) {
+                const available = loadAgentFiles(options.cwd).map((item) => item.name);
+                return {
+                  isError: true,
+                  output: `Unknown subagent "${request.agent}".` +
+                    (available.length ? ` Available: ${available.join(', ')}.` : ''),
+                  summary: 'unknown agent',
+                };
+              }
+              const base = buildSystemPrompt({
+                cwd: options.cwd,
+                model: options.model,
+                provider: options.providerId,
+                snapshot: projectSnapshot(options.cwd),
+                mode: options.config.permissions.mode,
+                tools: [],
+                memory: projectSnapshot(options.cwd).memory,
+                agents: loadAgentFiles(options.cwd),
+              });
+              const allTools = toolSchemas();
+              const restricted = restrictToolSchemas(allTools, agent);
               const result = await runSubagent(
                 {
                   provider: options.provider,
-                  model: options.model,
-                  system: buildSystemPrompt({
-                    cwd: options.cwd,
-                    model: options.model,
-                    provider: options.providerId,
-                    snapshot: projectSnapshot(options.cwd),
-                    mode: options.config.permissions.mode,
-                    tools: [],
-                  }),
-                  tools: toolSchemas(),
+                  model: agent?.model ?? options.model,
+                  system: agent ? `${base}\n\n# Agent: ${agent.name}\n${agent.body}` : base,
+                  tools: restricted,
                   executeTool: makeExecutor(depth + 1, kind === 'explore' ? 'plan' : undefined),
                   signal: controller.signal,
                   maxTurns: options.config.agent.subagentMaxTurns,
@@ -116,6 +147,8 @@ export async function runPrint(options: PrintOptions): Promise<PrintResult> {
         snapshot: projectSnapshot(options.cwd),
         mode: options.config.permissions.mode,
         tools: [],
+        memory: projectSnapshot(options.cwd).memory,
+        agents: loadAgentFiles(options.cwd),
       }),
       messages: session.messages,
       tools: toolSchemas(),
@@ -148,6 +181,7 @@ export async function runPrint(options: PrintOptions): Promise<PrintResult> {
             name: event.call.name,
             ok: !event.result.isError,
             summary: event.result.summary ?? '',
+            ...(event.call.name === 'TodoWrite' && !event.result.isError ? { todos: session.todos } : {}),
           });
           break;
         case 'usage':
@@ -200,6 +234,10 @@ export async function runPrint(options: PrintOptions): Promise<PrintResult> {
       type: 'result',
       result: text,
       session_id: session.id,
+      model: options.model,
+      provider: options.providerId,
+      input_tokens: session.usage.inputTokens,
+      output_tokens: session.usage.outputTokens,
       cost_usd: Number(session.usage.cost.toFixed(6)),
       is_error: isError,
       duration_ms: Date.now() - started,

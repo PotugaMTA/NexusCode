@@ -11,8 +11,8 @@ import { createToolExecutor } from '../core/tool-runner.ts';
 import { runAgent } from '../core/agent.ts';
 import { runSubagent, subagentToolResult } from '../core/subagent.ts';
 import { compactConversation } from '../core/compact.ts';
-import { estimateMessagesTokens, renderMessageText, userMessage, type Message } from '../core/messages.ts';
-import { estimateCost, formatCost, resolveModel } from '../core/models.ts';
+import { estimateMessagesTokens, renderMessageText, userMessage } from '../core/messages.ts';
+import { estimateCost, resolveModel } from '../core/models.ts';
 import { saveConfig, type Config, type PermissionMode } from '../core/config.ts';
 import { credentialFor, isKeyless, removeCredential } from '../core/auth.ts';
 import { gitInfo } from '../core/project.ts';
@@ -21,6 +21,10 @@ import { undoLast } from '../core/backups.ts';
 import { paths } from '../core/paths.ts';
 import { displayPath, resolvePath } from '../core/fsutil.ts';
 import { COMMANDS, commandNames, parseCommandLine } from '../commands/index.ts';
+import { runHooks } from '../core/hooks.ts';
+import { appendMemoryNote } from '../core/memory.ts';
+import { addCheckpoint, checkpointsBefore, planRewind, truncateAt } from '../core/checkpoints.ts';
+import { findAgentFile, loadAgentFiles, restrictToolSchemas } from '../core/agent-files.ts';
 import { authStatus, printDoctor, runChecks } from './doctor.ts';
 import { runLogin } from './onboarding.ts';
 import type { CommandHost } from './host.ts';
@@ -74,7 +78,6 @@ export class App implements CommandHost {
   private nextDraft = '';
   private interrupts = 0;
   private gitCache: { at: number; value: Awaited<ReturnType<typeof gitInfo>> } | null = null;
-  private pathCache: { at: number; files: string[] } | null = null;
   private mcpToolList: McpToolInfo[];
   private once: boolean;
   private quiet: boolean;
@@ -193,12 +196,16 @@ export class App implements CommandHost {
       if (help) await help.run(this, []);
       return;
     }
+    if (input.startsWith('#') && input.slice(1).trim() !== '') {
+      this.addMemoryNote(input.replace(/^#+\s*/, '').trim());
+      return;
+    }
     if (input.startsWith('!')) {
       await this.runShellShortcut(input.slice(1).trim());
       return;
     }
     if (input.startsWith('/')) {
-      const parsed = parseCommandLine(input);
+      const parsed = parseCommandLine(input, this.cwd);
       if (!parsed) {
         this.ui.error(`Unknown command ${input.split(/\s+/)[0]}. Type /help for the list.`);
         return;
@@ -226,7 +233,7 @@ export class App implements CommandHost {
         height: this.ui.rows,
       });
     }
-    this.ui.hint(`Type /help for commands · @file to attach · ctrl+j for a new line`);
+    this.ui.hint(`Type /help for commands · @file to attach · #note to remember · ctrl+j for a new line`);
     this.ui.blank();
   }
 
@@ -267,12 +274,26 @@ export class App implements CommandHost {
 
   private async runTurn(input: string): Promise<void> {
     const expanded = await this.expandMentions(input);
-    this.session.messages.push(userMessage(expanded.text));
+    const promptHook = await this.runPromptHooks(expanded.text);
+    if (promptHook.blocked) {
+      this.ui.blank();
+      return;
+    }
+    const turnPrompt = promptHook.output.trim()
+      ? `${expanded.text}\n\n<hook_output>\n${promptHook.output}\n</hook_output>`
+      : expanded.text;
+    this.session.checkpoints = addCheckpoint(this.session.checkpoints ?? [], {
+      turn: this.session.turns + 1,
+      index: this.session.messages.length,
+      label: turnPrompt.split('\n')[0]?.replace(/\s+/g, ' ').trim().slice(0, 72) || 'turn',
+      at: Date.now(),
+    });
+    this.session.messages.push(userMessage(turnPrompt));
     this.session.turns += 1;
 
     this.controller = new AbortController();
     const signal = this.controller.signal;
-    this.startWatch(signal);
+    this.startWatch();
 
     const executeTool = this.createExecutor(signal, 0);
 
@@ -317,6 +338,7 @@ export class App implements CommandHost {
           });
           if (result.ok) {
             messages.splice(0, messages.length, ...result.messages);
+            this.session.checkpoints = [];
             this.ui.stopSpinner();
             this.ui.info(`Context compacted: ${result.before.toLocaleString()} → ${result.after.toLocaleString()} tokens`);
           } else {
@@ -428,7 +450,7 @@ export class App implements CommandHost {
     }
     this.controller = new AbortController();
     const signal = this.controller.signal;
-    this.startWatch(signal);
+    this.startWatch();
     try {
       const execute = this.createExecutor(signal, 0);
       this.ui.toolStart('Bash', command);
@@ -449,13 +471,16 @@ export class App implements CommandHost {
   }
 
   private buildSystem(): string {
+    const snapshot = projectSnapshot(this.cwd);
     return buildSystemPrompt({
       cwd: this.cwd,
       model: this.model,
       provider: this.providerId,
-      snapshot: projectSnapshot(this.cwd),
+      snapshot,
       mode: this.mode,
       tools: [],
+      memory: snapshot.memory,
+      agents: loadAgentFiles(this.cwd),
       isDemo: this.demo,
     });
   }
@@ -467,6 +492,7 @@ export class App implements CommandHost {
       cwd: this.cwd,
       home: this.home,
       sessionId: this.session.id,
+      hooks: this.config.hooks,
       config: this.config,
       signal,
       sessionAllow: this.sessionAllow,
@@ -498,7 +524,7 @@ export class App implements CommandHost {
         if (signal.aborted) return 'deny';
         return await this.ui.askPermission(request);
       } finally {
-        if (!signal.aborted) this.startWatch(signal);
+        if (!signal.aborted) this.startWatch();
       }
     };
     const next = this.approvalQueue.then(run, run);
@@ -518,15 +544,39 @@ export class App implements CommandHost {
       return { isError: true, output: 'No active turn to attach a subagent to.', summary: 'inactive' };
     }
     const kind = request.kind ?? 'general';
+    let system = this.buildSystem();
+    let model = this.model;
+    let tools = this.toolsForTurn();
+    if (request.agent) {
+      const agent = findAgentFile(this.cwd, request.agent);
+      if (!agent) {
+        const available = loadAgentFiles(this.cwd).map((item) => item.name);
+        return {
+          isError: true,
+          output:
+            `Unknown subagent "${request.agent}". ` +
+            (available.length
+              ? `Available: ${available.join(', ')}.`
+              : 'No .nexuscode/agents or ~/.nexuscode/agents file matches it.'),
+          summary: 'unknown agent',
+        };
+      }
+      system = `${system}\n\n# Agent: ${agent.name}\n${agent.body}`;
+      if (agent.model) model = agent.model;
+      tools = restrictToolSchemas(tools, agent);
+    }
     await this.acquireSubagentSlot(Math.max(1, this.config.agent.maxConcurrentSubagents));
-    this.ui.updateSpinner('Subagent', `${request.description}${kind === 'explore' ? ' · read-only' : ''}`);
+    this.ui.updateSpinner(
+      'Subagent',
+      `${request.agent ?? request.description}${kind === 'explore' ? ' · read-only' : ''}`,
+    );
     try {
       const result = await runSubagent(
         {
           provider: this.provider,
-          model: this.model,
-          system: this.buildSystem(),
-          tools: this.toolsForTurn(),
+          model,
+          system,
+          tools,
           executeTool: this.createExecutor(signal, depth + 1, kind === 'explore' ? 'plan' : undefined),
           signal,
           maxTurns: this.config.agent.subagentMaxTurns,
@@ -572,7 +622,7 @@ export class App implements CommandHost {
 
   // -- interrupts -----------------------------------------------------------
 
-  private startWatch(signal: AbortSignal): void {
+  private startWatch(): void {
     if (this.watchHandler) return;
     const stdin = this.ui.stdin;
     if (!stdin.isTTY) return;
@@ -649,7 +699,7 @@ export class App implements CommandHost {
     const start = before.length - token.length;
 
     if (token.startsWith('/') && before.trim().split(/\s+/).length === 1) {
-      const options = commandNames().filter((name) => name.startsWith(token));
+      const options = commandNames(this.cwd).filter((name) => name.startsWith(token));
       return options.length ? { start, end: cursor, options } : null;
     }
 
@@ -734,7 +784,6 @@ export class App implements CommandHost {
   }
 
   async compact(): Promise<void> {
-    const before = estimateMessagesTokens(this.session.messages);
     this.ui.startSpinner('Compacting context');
     const result = await compactConversation({
       messages: this.session.messages,
@@ -748,6 +797,7 @@ export class App implements CommandHost {
       return;
     }
     this.session.messages = result.messages;
+    this.session.checkpoints = [];
     saveSession(this.session);
     this.ui.success(`Compacted ${result.before.toLocaleString()} → ${result.after.toLocaleString()} tokens`);
     this.ui.blank();
@@ -850,6 +900,73 @@ export class App implements CommandHost {
     }
     writeFileSync(target, lines.join('\n'), 'utf8');
     return target;
+  }
+
+  /** Custom slash commands expand to a prompt and run as a normal turn. */
+  async runPrompt(text: string): Promise<void> {
+    const prompt = text.trim();
+    if (!prompt) return;
+    const lines = prompt.split('\n');
+    this.ui.hint(lines.length > 1 ? `↳ expanded command · ${lines.length} lines` : `↳ ${lines[0]}`);
+    await this.runTurn(prompt);
+  }
+
+  /** `#note` appends a line to the project's NEXUSCODE.md. */
+  private addMemoryNote(note: string): void {
+    if (!note) {
+      this.ui.hint('Usage: # <note> — appends a line to NEXUSCODE.md.');
+      return;
+    }
+    try {
+      const file = appendMemoryNote(this.cwd, note);
+      this.ui.success(
+        `Added to ${P.fg(theme().colors.muted)(displayPath(this.cwd, file))} — applied from your next message.`,
+      );
+    } catch (error) {
+      this.ui.error((error as Error).message);
+    }
+  }
+
+  /** UserPromptSubmit hooks: exit code 2 blocks the turn, stdout adds context. */
+  private async runPromptHooks(prompt: string): Promise<{ blocked: boolean; output: string }> {
+    const hooks = this.config.hooks;
+    if (!hooks?.UserPromptSubmit?.length) return { blocked: false, output: '' };
+    this.ui.updateSpinner('Running prompt hook');
+    const outcome = await runHooks(
+      'UserPromptSubmit',
+      { event: 'UserPromptSubmit', prompt, cwd: this.cwd, sessionId: this.session.id },
+      hooks,
+    );
+    this.ui.stopSpinner();
+    if (outcome.blocked) {
+      this.ui.error(`A UserPromptSubmit hook blocked this prompt: ${outcome.reason}`);
+      return { blocked: true, output: '' };
+    }
+    if (outcome.output.trim()) {
+      const first = outcome.output.split('\n')[0] ?? '';
+      this.ui.hint(`hook: ${first}`);
+    }
+    return { blocked: false, output: outcome.blocked ? '' : outcome.output };
+  }
+
+  checkpoints(): Array<{ turn: number; index: number; label: string; at: number }> {
+    return (this.session.checkpoints ?? []).map((item) => ({ ...item }));
+  }
+
+  rewindTo(position: number): { ok: boolean; message: string } {
+    const list = this.session.checkpoints ?? [];
+    const plan = planRewind(list, this.session.messages.length, position);
+    if (!plan.ok) return { ok: false, message: plan.reason };
+    this.session.messages = truncateAt(this.session.messages, plan.checkpoint);
+    this.session.checkpoints = checkpointsBefore(list, plan.checkpoint);
+    this.session.turns = Math.max(0, plan.checkpoint.turn - 1);
+    saveSession(this.session);
+    return {
+      ok: true,
+      message:
+        `Rewound to before turn ${plan.checkpoint.turn} · removed ${plan.removed} message` +
+        `${plan.removed === 1 ? '' : 's'}. File edits are still on disk — use /undo for those.`,
+    };
   }
 
   undo(): void {

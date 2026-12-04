@@ -190,6 +190,19 @@ test('system prompt includes environment and mode rules', () => {
   assert.match(prompt, /Working directory/);
 });
 
+test('compaction never splits a tool pair when no safe boundary exists', () => {
+  const messages: Message[] = [
+    { role: 'user', content: [{ type: 'text', text: 'go' }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'Read', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] },
+  ];
+  // Splitting at the tool_result would orphan the tool_use that produced it.
+  assert.equal(findSplitIndex(messages, 1), 1);
+  // Nothing to split: 0 means "nothing to compact", not an unsafe boundary.
+  assert.equal(findSplitIndex(messages.slice(2), 1), 0);
+  assert.equal(findSplitIndex([], 4), 0);
+});
+
 test('compaction split keeps tool pairs intact', () => {
   const messages: Message[] = [
     { role: 'user', content: [{ type: 'text', text: 'first' }] },

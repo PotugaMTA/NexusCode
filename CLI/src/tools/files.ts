@@ -10,7 +10,7 @@ import {
   resolvePath,
   writeTextFile,
 } from '../core/fsutil.ts';
-import type { Tool, ToolContext, ToolResult } from './types.ts';
+import type { Tool, ToolResult } from './types.ts';
 
 const READ_LINE_LIMIT = 2000;
 const READ_MAX_LINES = 4000;
@@ -189,6 +189,18 @@ interface EditInput {
   replace_all?: boolean;
 }
 
+/** The file's dominant line ending, so an edit never rewrites every line. */
+function detectEol(text: string): string {
+  const crlf = (text.match(/\r\n/g) ?? []).length;
+  const lf = (text.match(/\n/g) ?? []).length;
+  return crlf > 0 && crlf * 2 >= lf ? '\r\n' : '\n';
+}
+
+/** Re-apply `eol` to the LF-normalised output of an edit. */
+function withEol(text: string, eol: string): string {
+  return eol === '\r\n' ? text.replace(/\n/g, '\r\n') : text;
+}
+
 function applyEdits(
   original: string,
   edits: EditInput[],
@@ -197,14 +209,16 @@ function applyEdits(
   let content = original;
   for (const [index, edit] of edits.entries()) {
     const label = edits.length > 1 ? ` (edit ${index + 1})` : '';
-    if (edit.old_string === '') {
+    // Match and apply on LF text; callers restore the file's own line endings.
+    const needle = edit.old_string.replace(/\r\n/g, '\n');
+    const replacement = edit.new_string.replace(/\r\n/g, '\n');
+    if (needle === '') {
       return { content, error: `old_string cannot be empty${label}; use Write to create a file.` };
     }
-    if (edit.old_string === edit.new_string) {
+    if (needle === replacement) {
       return { content, error: `old_string and new_string are identical${label}.` };
     }
     const normalizedContent = content.replace(/\r\n/g, '\n');
-    const needle = edit.old_string.replace(/\r\n/g, '\n');
     const occurrences = countOccurrences(normalizedContent, needle);
     if (occurrences === 0) {
       return {
@@ -223,8 +237,8 @@ function applyEdits(
       };
     }
     content = edit.replace_all
-      ? normalizedContent.split(needle).join(edit.new_string)
-      : replaceFirst(normalizedContent, needle, edit.new_string);
+      ? normalizedContent.split(needle).join(replacement)
+      : replaceFirst(normalizedContent, needle, replacement);
   }
   return { content };
 }
@@ -280,10 +294,11 @@ export const editTool: Tool<{ file_path: string; old_string: string; new_string:
     if (applied.error) return { isError: true, output: applied.error, summary: 'not applied' };
 
     const backupPath = backupContent(ctx.sessionId, target, original);
-    await writeTextFile(target, applied.content);
+    const next = withEol(applied.content, detectEol(original));
+    await writeTextFile(target, next);
     ctx.recordEdit({ file: target, kind: 'edit', backupPath });
 
-    const diff = diffLines(original, applied.content);
+    const diff = diffLines(original, next);
     return {
       output: `Edited ${rel}: +${diff.adds} -${diff.dels}.`,
       summary: `+${diff.adds} -${diff.dels}`,
@@ -335,10 +350,11 @@ export const multiEditTool: Tool<{ file_path: string; edits: EditInput[] }> = {
     if (applied.error) return { isError: true, output: applied.error, summary: 'not applied' };
 
     const backupPath = backupContent(ctx.sessionId, target, original);
-    await writeTextFile(target, applied.content);
+    const next = withEol(applied.content, detectEol(original));
+    await writeTextFile(target, next);
     ctx.recordEdit({ file: target, kind: 'edit', backupPath });
 
-    const diff = diffLines(original, applied.content);
+    const diff = diffLines(original, next);
     return {
       output: `Applied ${edits.length} edits to ${rel}: +${diff.adds} -${diff.dels}.`,
       summary: `${edits.length} edits · +${diff.adds} -${diff.dels}`,

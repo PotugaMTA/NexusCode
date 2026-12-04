@@ -36,7 +36,8 @@ Edit(file_path, old_string, new_string, replace_all?)
 
 Substituição **exata** (incluindo indentação). Se `old_string` casar em mais de um
 lugar sem `replace_all`, a chamada falha sem alterar o arquivo. Se não casar, falha
-com instrução para reler o arquivo.
+com instrução para reler o arquivo. A comparação ignora o fim de linha: um arquivo
+CRLF continua CRLF e o diff mostra só as linhas alteradas, sem reescrever o resto.
 
 ## MultiEdit
 
@@ -71,7 +72,8 @@ Bash(command, timeout?, description?)
 
 - Shell detectado: `NEXUSCODE_SHELL` / `config.shell` → Git Bash (Windows) → `cmd.exe` → `$SHELL`.
 - Roda com `stdio: ['ignore','pipe','pipe']` (comandos interativos travariam).
-- Timeout padrão 120 s, máximo 600 s; no estouro, mata a árvore de processos.
+- Timeout padrão 120 s, máximo 600 s (mínimo 1 s); no estouro, mata a árvore de
+  processos e informa o limite que valeu de fato.
 - Saída limitada a 400 KB no buffer e 30 KB no retorno ao modelo.
 - Código de saída ≠ 0 marca o resultado como erro (o modelo vê e corrige).
 - O cartão no terminal mostra as 8 primeiras linhas da saída e quantas sobraram;
@@ -126,13 +128,18 @@ Recomendado para tarefas com 3+ passos.
 ## Task
 
 ```
-Task(description, prompt, kind?: 'explore' | 'general')
+Task(description, prompt, kind?: 'explore' | 'general', subagent_type?: string)
 ```
 
 Roda um subagente com o mesmo loop e as mesmas ferramentas, mas com contexto
 próprio: ele explora, edita se for `general` e devolve um relatório curto. `explore`
 força o modo `plan` (somente leitura). Subagentes não aninham mais de dois níveis e
 o número simultâneo é limitado por `agent.maxConcurrentSubagents`.
+
+`subagent_type` escolhe um subagente definido em `.nexuscode/agents/*.md` ou
+`~/.nexuscode/agents/*.md`; nesse caso o corpo do arquivo entra no system prompt e
+`tools`/`model` do frontmatter limitam as ferramentas e trocam o modelo. Veja
+[extending.md](extending.md).
 
 ## MCP
 
