@@ -1,5 +1,6 @@
 import { truncate } from './layout.ts';
 import { stringWidth } from './theme.ts';
+import { layoutInput } from './input.ts';
 
 /** Bounded alternate-screen transcript. Only SGR styling may reach the terminal. */
 export class ChatScreen {
@@ -14,7 +15,13 @@ export class ChatScreen {
   private caret = { row: 0, col: 2 };
   private timer: NodeJS.Timeout | undefined;
   private active = false;
-  private readonly resize = () => this.schedule();
+  private lastFrame = '';
+  private draft: string | null = null;
+  private readonly resize = () => {
+    this.lastFrame = '';
+    if (this.draft !== null) this.setDraft(this.draft);
+    else this.schedule();
+  };
   readonly output: NodeJS.WriteStream;
   private readonly limit: number;
 
@@ -26,13 +33,24 @@ export class ChatScreen {
   start(): void {
     if (this.active) return;
     this.active = true;
+    this.lastFrame = '';
     this.output.write('\x1b[?1049h\x1b[2J\x1b[H');
     this.output.on('resize', this.resize);
     this.render();
   }
   setComposer(lines: string[], row: number, col: number): void {
+    this.draft = null;
     this.composer = lines;
     this.caret = { row, col };
+    this.schedule();
+  }
+  setDraft(text: string): void {
+    this.draft = text;
+    const layout = layoutInput(text, text.length, {
+      width: Math.max(4, (this.output.columns ?? 80) - 1), promptWidth: 2,
+    });
+    this.composer = layout.rows.map((row, i) => `${i === 0 ? '❯ ' : '  '}${row.text}`);
+    this.caret = { row: layout.cursorRow, col: layout.cursorCol };
     this.schedule();
   }
   scroll(rows: number): void {
@@ -132,12 +150,15 @@ export class ChatScreen {
     const row = available + 2 + Math.max(0, Math.min(count - 1, this.caret.row - start));
     const col = Math.min(width, Math.max(0, this.caret.col)) + 1;
     frame += `\x1b[${row};${col}H\x1b[?25h`;
+    if (frame === this.lastFrame) return;
+    this.lastFrame = frame;
     this.output.write(frame);
   }
   dispose(): void {
     if (!this.active) return;
     this.active = false;
     clearTimeout(this.timer);
+    this.timer = undefined;
     this.output.off('resize', this.resize);
     this.output.write('\x1b[0m\x1b[?2004l\x1b[?25h\x1b[?1049l');
   }

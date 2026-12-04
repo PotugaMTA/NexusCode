@@ -14,7 +14,8 @@ namespace NexusCode;
 public partial class MainWindow : Window
 {
     private sealed record Provider(string Id, string Label, string DefaultModel);
-    private sealed record Preferences(string Cwd, string Provider, string Model);
+    private sealed record Preferences(string Cwd, string Provider, string Model,
+        double Width = 1220, double Height = 820);
 
     private static readonly Provider[] Providers =
     [
@@ -41,6 +42,18 @@ public partial class MainWindow : Window
         InitializeComponent();
         engine = new Engine(demo ? Path.Combine(Engine.DataDirectory, "demo") : null);
         var prefs = demo ? null : LoadPreferences();
+        if (prefs is not null)
+        {
+            Width = double.IsFinite(prefs.Width) ? Math.Clamp(prefs.Width, MinWidth, Math.Max(MinWidth, SystemParameters.WorkArea.Width)) : 1220;
+            Height = double.IsFinite(prefs.Height) ? Math.Clamp(prefs.Height, MinHeight, Math.Max(MinHeight, SystemParameters.WorkArea.Height)) : 820;
+        }
+        SourceInitialized += (_, _) => WindowAppearance.Apply(this);
+        StateChanged += (_, _) =>
+        {
+            WindowAppearance.Apply(this);
+            MaximizeButton.Content = WindowState == WindowState.Maximized ? "❐" : "□";
+            MaximizeButton.ToolTip = WindowState == WindowState.Maximized ? "Restaurar" : "Maximizar";
+        };
         SetProject(prefs?.Cwd is { } saved && Directory.Exists(saved) ? saved : DefaultProject());
         SetProvider(demo ? Demo : Providers.FirstOrDefault(item => item.Id == prefs?.Provider) ?? Providers[0], prefs?.Model);
         ProviderButton.IsEnabled = !demo;
@@ -446,6 +459,7 @@ public partial class MainWindow : Window
         if (e.Key == Key.N) { e.Handled = true; NewClick(this, e); }
         if (e.Key == Key.O) { e.Handled = true; OpenProjectClick(this, e); }
         if (e.Key == Key.F) { e.Handled = true; SearchBox.Focus(); }
+        if (e.Key == Key.L) { e.Handled = true; PromptBox.Focus(); }
     }
     private void MinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
     private void MaximizeClick(object sender, RoutedEventArgs e)
@@ -474,7 +488,10 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(Engine.DataDirectory);
-            File.WriteAllText(PreferencesPath, JsonSerializer.Serialize(new Preferences(project, provider.Id, ModelBox.Text.Trim())));
+            var bounds = RestoreBounds;
+            var width = bounds.IsEmpty ? Width : bounds.Width;
+            var height = bounds.IsEmpty ? Height : bounds.Height;
+            File.WriteAllText(PreferencesPath, JsonSerializer.Serialize(new Preferences(project, provider.Id, ModelBox.Text.Trim(), width, height)));
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

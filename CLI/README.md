@@ -96,8 +96,9 @@ Para repetir um pedido, digite uma palavra no prompt e pressione **Ctrl+R**. Cad
 Em terminais interativos, a conversa ocupa uma área própria e a caixa de mensagem
 fica fixa embaixo. **Page Up / Page Down** percorrem o histórico, inclusive durante
 a geração. Você pode digitar o próximo pedido enquanto o modelo responde; ele
-fica como rascunho até pressionar Enter depois da resposta. A tela mantém até
-2.000 linhas em memória; a sessão completa continua salva em disco.
+fica como rascunho até pressionar Enter depois da resposta. Rascunhos longos
+quebram em várias linhas e acompanham o redimensionamento do terminal.
+A tela mantém até 2.000 linhas em memória; a sessão completa continua salva em disco.
 Para usar a saída tradicional (por exemplo, com leitores de tela), defina
 `NEXUSCODE_INLINE=1`. Pipes, modo `-p` e terminais `TERM=dumb` preservam a saída linear.
 

@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acquireRawInput, parseKeys, LineEditor, type CompletionResult } from '../ui/input.ts';
-import { createPainter, setTheme, theme, THEMES, stringWidth, type ThemeName } from '../ui/theme.ts';
+import { createPainter, setTheme, theme, THEMES, type ThemeName } from '../ui/theme.ts';
 import { MarkdownStream } from '../ui/markdown.ts';
 import { DEFAULT_TIPS } from '../ui/banner.ts';
 import { BRAND } from '../ui/brand.ts';
@@ -596,7 +596,7 @@ export class App implements CommandHost {
             this.nextDraft += key.raw.replace(/[\x00-\x1f\x7f]/g, '').slice(0, 32768 - this.nextDraft.length);
           }
         }
-        this.ui.screen?.setComposer([`❯ ${this.nextDraft}`], 0, stringWidth(this.nextDraft) + 2);
+        this.ui.screen?.setDraft(this.nextDraft);
       }
     };
     this.watchHandler = handler;

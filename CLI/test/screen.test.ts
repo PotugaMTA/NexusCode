@@ -12,6 +12,39 @@ function fixture() {
   return { screen, output, chunks };
 }
 
+test('unchanged frames do not write to the terminal again', () => {
+  const { screen, chunks } = fixture();
+  screen.write('stable\n');
+  screen.render();
+  const count = chunks.length;
+  screen.render();
+  assert.equal(chunks.length, count);
+  screen.dispose();
+});
+
+test('screen schedules new updates after an inline dialog closes', async () => {
+  const { screen, chunks } = fixture();
+  screen.write('before\n');
+  screen.dispose();
+  screen.start();
+  screen.write('after dialog\n');
+  await new Promise(resolve => setTimeout(resolve, 70));
+  assert.match(chunks.at(-1)!, /after dialog/);
+  screen.dispose();
+});
+
+test('busy draft wraps and keeps its end visible after resize', () => {
+  const { screen, chunks, output } = fixture();
+  screen.setDraft('a'.repeat(90) + 'FIM');
+  screen.render();
+  assert.match(chunks.at(-1)!, /FIM/);
+  output.columns = 25;
+  output.emit('resize');
+  screen.render();
+  assert.match(chunks.at(-1)!, /FIM/);
+  screen.dispose();
+});
+
 test('conversation stays above the fixed composer, with bounded history and scrollback', () => {
   const { screen, chunks } = fixture();
   screen.setComposer(['❯ draft'], 0, 7);

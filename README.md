@@ -73,6 +73,10 @@ configuration as the CLI. Streaming text is rendered in batches to reduce layout
 work. Scroll up to read previous messages without following each new token;
 **Ir para a última mensagem** returns to the live answer. The composer remains
 available for drafting the next message, and **Interromper** cancels generation.
+The restored window has rounded corners and remembers its previous size. Windows
+11 uses native DWM rounding; maximized windows keep square corners. Press **Ctrl+L**
+to focus the message box, **Ctrl+F** to search conversations, or **Ctrl+N** to start
+a new conversation.
 
 Interactive CLI sessions also keep the composer fixed below a bounded transcript.
 Use Page Up / Page Down to browse it, or set `NEXUSCODE_INLINE=1` for traditional

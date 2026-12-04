@@ -7,7 +7,7 @@
         Background="{StaticResource WindowBrush}" Foreground="{StaticResource TextBrush}" FontFamily="Segoe UI" FontSize="13"
         UseLayoutRounding="True" Loaded="WindowLoaded" Closing="WindowClosing" PreviewKeyDown="WindowKeyDown">
   <shell:WindowChrome.WindowChrome>
-    <shell:WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" />
+    <shell:WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="12" />
   </shell:WindowChrome.WindowChrome>
   <Grid>
     <Grid.RowDefinitions>
@@ -25,7 +25,7 @@
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center"
                     shell:WindowChrome.IsHitTestVisibleInChrome="True">
           <Button Style="{StaticResource QuietButton}" Width="43" Content="−" Click="MinimizeClick" AutomationProperties.Name="Minimizar" />
-          <Button Style="{StaticResource QuietButton}" Width="43" Content="□" Click="MaximizeClick" AutomationProperties.Name="Maximizar ou restaurar" />
+          <Button x:Name="MaximizeButton" Style="{StaticResource QuietButton}" Width="43" Content="□" Click="MaximizeClick" AutomationProperties.Name="Maximizar ou restaurar" ToolTip="Maximizar" />
           <Button Style="{StaticResource QuietButton}" Width="43" Content="×" Click="CloseClick" AutomationProperties.Name="Fechar" />
         </StackPanel>
       </DockPanel>
