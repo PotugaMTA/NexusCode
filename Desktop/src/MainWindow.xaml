@@ -163,6 +163,8 @@
               <TextBlock Text="PROVEDOR" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,7,0" />
               <Button x:Name="ProviderButton" Click="ProviderClick" Content="Ollama" Padding="9,5" Margin="0,0,12,0"
                       AutomationProperties.Name="Trocar provedor" />
+              <Button x:Name="ConfigureButton" Content="Configurar" Click="ConfigureProviderClick" Padding="7,5" Margin="0,0,12,0"
+                      ToolTip="Configurar URL, modelo e chave da API" />
               <TextBlock Text="MODELO" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,7,0" />
               <TextBox x:Name="ModelBox" Width="162" MaxLength="160" AutomationProperties.Name="Nome do modelo" Margin="0,0,12,0"
                        Padding="6,4" FontFamily="Consolas" />

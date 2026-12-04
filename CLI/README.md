@@ -133,8 +133,33 @@ O onboarding abre pelo caminho mais barato — **local** — e só então oferec
 | pago | Anthropic | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |
 | pago | OpenAI | `OPENAI_API_KEY` | `https://api.openai.com/v1` |
 | pago | DeepSeek | `DEEPSEEK_API_KEY` | `https://api.deepseek.com/v1` |
+| pago | xAI / Grok | `XAI_API_KEY` | `https://api.x.ai/v1` |
+| pago | Together AI | `TOGETHER_API_KEY` | `https://api.together.ai/v1` |
+| pago | Fireworks AI | `FIREWORKS_API_KEY` | `https://api.fireworks.ai/inference/v1` |
 | próprio | Custom | `NEXUSCODE_API_KEY` | `providers.custom.baseURL` |
 | local | Nexus Local | sem chave | `http://127.0.0.1:8765/v1` |
+
+Para configurar sem editar JSON, execute `nexuscode providers configure` ou
+`nexuscode providers configure together`. Escolha o provedor, confirme a URL base,
+informe o ID do modelo e cole a chave no campo oculto. Enter no campo da chave
+mantém uma credencial existente. A configuração passa a ser o padrão da CLI.
+No Desktop, use **Configurar** ao lado do provedor; a lista é compartilhada com a CLI.
+Depois, **Modelos ↻** ou `nexuscode models --remote` verifica a conexão sem enviar uma conversa.
+
+Use a URL base da API, não o link do site nem o caminho `/chat/completions`.
+Endpoints próprios devem implementar a API OpenAI Chat Completions. A descoberta
+de modelos depende de `/models`; se indisponível, informe o modelo manualmente.
+Os novos presets não fixam um modelo: use um ID disponível na sua conta.
+
+URLs remotas exigem HTTPS; HTTP só é aceito em `localhost`, `127.0.0.1` e `[::1]`.
+Não coloque chaves na URL ou nos argumentos do terminal. `NEXUSCODE_API_KEY` agora
+se aplica apenas a `custom`; para outros provedores, use a variável específica da tabela.
+Chaves continuam no arquivo local `auth.json` em texto simples, protegido pelas
+permissões do sistema. Não o adicione ao Git.
+
+As integrações seguem as APIs documentadas de [Grok](https://docs.x.ai/developers/rest-api-reference),
+[Together AI](https://docs.together.ai/docs/inference/openai-compatibility) e
+[Fireworks](https://docs.fireworks.ai/tools-sdks/openai-compatibility).
 
 Para conversar com a LLM treinada no seu PC, abra **Iniciar Nexus.cmd** na pasta do projeto LLM e execute `nexuscode --provider nexuslocal --model nexus-python-v1`. Escolha no painel qual versão avaliada usar.
 

@@ -17,6 +17,7 @@ internal sealed record SessionItem(string Id, string Title, string Cwd, string M
 
 internal sealed record Message(string Role, string Text);
 internal sealed record ModelItem(string Id, string? Label);
+internal sealed record ProviderItem(string Id, string Label, string BaseURL, string Model, bool HasKey, bool Local, string? KeySource);
 internal sealed record Conversation(string Id, string Title, string Cwd, string Provider, string Model, Message[] Messages);
 internal sealed record EngineEvent(string Type, string? Text, string? Name, string? Summary, string? Message,
     bool? Ok, string? Result,
@@ -42,6 +43,13 @@ internal sealed class Engine
 
     internal Task<ModelItem[]> ModelsAsync(string cwd, string provider, CancellationToken token) =>
         ReadJsonAsync<ModelItem[]>(cwd, ["models", "--remote", "--provider", provider, "--output-format", "json"], token);
+
+    internal Task<ProviderItem[]> ProvidersAsync(string cwd, CancellationToken token) =>
+        ReadJsonAsync<ProviderItem[]>(cwd, ["providers", "--output-format", "json"], token);
+
+    internal Task ConfigureProviderAsync(string cwd, string id, string baseURL, string model, string apiKey, CancellationToken token) =>
+        RunAsync(cwd, ["providers", "configure", "--stdin", "--output-format", "json"],
+            JsonSerializer.Serialize(new { id, baseURL, model, apiKey }), _ => { }, token);
 
     internal Task<Conversation> ConversationAsync(string cwd, string id, CancellationToken token) =>
         ReadJsonAsync<Conversation>(cwd, ["sessions", "--show", id, "--output-format", "json"], token);

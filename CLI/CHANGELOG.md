@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Provedores: xAI/Grok, Together AI e Fireworks AI; configuração de URL, modelo e chave na CLI e no Desktop.
+- CLI: `/provider` usa o modelo configurado para o destino; cancelar a entrada da chave não salva configurações.
+- Segurança: HTTPS fora do loopback, bloqueio de redirecionamentos nas APIs, ocultação de chaves em erros e gravação atômica de credenciais. `NEXUSCODE_API_KEY` agora se aplica somente ao provedor `custom`.
+
 - MCP: chamadas pendentes falham na hora quando o servidor encerra ou o processo morre, em vez de esperar 20 s; escrever num servidor morto não derruba mais a sessão.
 - MCP: o `clientInfo` reporta a versão real da CLI (era `1.1.0`) e o cliente ganhou testes com um servidor stdio simulado.
 

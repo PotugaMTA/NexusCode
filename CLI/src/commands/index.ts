@@ -14,6 +14,7 @@ import { discoverModels } from '../core/discovery.ts';
 import { credentialFor, isKeyless } from '../core/auth.ts';
 import { PROVIDER_PRESETS } from '../llm/index.ts';
 import { DEFAULT_TIPS } from '../ui/banner.ts';
+import { defaultModelFor } from '../core/config.ts';
 import type { CommandHost } from '../cli/host.ts';
 
 const P = createPainter();
@@ -185,7 +186,16 @@ export const COMMANDS: SlashCommand[] = [
         host.ui.hint('Troque com /provider <id>; chaves com /login.');
         return 'continue';
       }
-      await host.setModel(host.model, id);
+      if (!PROVIDER_PRESETS.some(preset => preset.id === id)) {
+        host.ui.error('Unknown provider. Use /provider to list supported providers.');
+        return 'continue';
+      }
+      const model = id === host.providerId ? host.model : host.config.providers[id]?.model ?? defaultModelFor(id);
+      if (!model) {
+        host.ui.error('Configure a model first with nexuscode providers configure.');
+        return 'continue';
+      }
+      await host.setModel(model, id);
       return 'continue';
     },
   },

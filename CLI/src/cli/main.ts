@@ -16,7 +16,8 @@ import { paths, ensureState, stateDir } from '../core/paths.ts';
 import { registerTools } from '../tools/index.ts';
 import { loadMcpServers } from '../mcp/client.ts';
 import { runChecks, printDoctor, authStatus } from './doctor.ts';
-import { runLogin } from './onboarding.ts';
+import { runLogin, selectFromList, promptPlain, promptSecret } from './onboarding.ts';
+import { providerSettings, configureProvider } from '../core/provider-settings.ts';
 import { runOnboarding } from './onboarding.ts';
 import { completionScript, completionWords, detectShell, installCompletion, SHELLS, type Shell } from './completion.ts';
 import { discoverModels } from '../core/discovery.ts';
@@ -53,6 +54,7 @@ function printHelp(): void {
     ['nexuscode resume [id]', 'reopen a session'],
     ['nexuscode demo', 'offline tour that really uses the tools'],
     ['nexuscode providers', 'local runtimes, free tiers and paid APIs'],
+    ['nexuscode providers configure [id]', 'configure URL, model and a hidden API key'],
     ['nexuscode local', 'detect local servers and their models'],
     ['nexuscode completion install', 'shell completion (bash, zsh, fish)'],
     ['nexuscode init', 'write NEXUSCODE.md for this project'],
@@ -143,7 +145,7 @@ function selectModel(args: ParsedArgs, config: Config, session: SessionData | nu
   const providerId = args.values.get('provider') ?? (session?.provider || config.provider);
   const fallback = session?.provider === providerId && session.model
     ? session.model
-    : config.provider === providerId ? config.model : defaultModelFor(providerId);
+    : config.providers[providerId]?.model ?? (config.provider === providerId ? config.model : defaultModelFor(providerId));
   return { providerId, model: args.values.get('model') ?? fallback };
 }
 
@@ -199,6 +201,7 @@ async function startChat(args: ParsedArgs, prompt: string | undefined): Promise<
     ui.clear();
   }
   const cwd = sessionDirectory(args, savedSession);
+  if (!model.trim()) throw new Error('Choose a model with --model or run nexuscode providers configure.');
   const session = savedSession ?? createSession({ cwd, provider: providerId, model });
   Object.assign(session, { cwd, provider: providerId, model });
 
@@ -316,6 +319,7 @@ async function startPrint(args: ParsedArgs, prompt: string | undefined): Promise
   const session = selectSession(args);
   if (session === undefined) return;
   const { providerId, model } = selectModel(args, config, session);
+  if (!model.trim()) throw new Error('Choose a model with --model or run nexuscode providers configure.');
   const format = (args.values.get('output-format') ?? 'text') as OutputFormat;
   if (!['text', 'json', 'stream-json'].includes(format)) {
     process.stderr.write(`Unknown output format "${format}". Use text, json or stream-json.\n`);
@@ -537,6 +541,43 @@ async function runModelsCommand(args: ParsedArgs): Promise<void> {
   process.stdout.write(`${rows.join('\n')}\n`);
 }
 
+async function runProviderSetup(args: ParsedArgs): Promise<void> {
+  if (args.flags.has('stdin')) {
+    if (process.stdin.isTTY) throw new Error('Pipe provider settings as JSON via stdin. Never put API keys in command arguments.');
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of process.stdin) {
+      const bytes = Buffer.from(chunk);
+      size += bytes.length;
+      if (size > 16384) throw new Error('Provider settings exceed 16 KiB.');
+      chunks.push(bytes);
+    }
+    let input: unknown;
+    try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+    catch { throw new Error('Invalid settings JSON.'); }
+    configureProvider(input);
+  } else {
+    if (!process.stdin.isTTY) throw new Error('Use an interactive terminal or providers configure --stdin.');
+    const ui = new TerminalUI();
+    try {
+      const settings = providerSettings();
+      const id = args.positional[2] ?? await selectFromList(ui, 'Configurar provedor',
+        settings.map(item => ({ value: item.id, label: item.label })));
+      if (!id) return;
+      const current = settings.find(item => item.id === id);
+      if (!current) throw new Error('Unknown provider.');
+      const baseURL = await promptPlain(ui, 'URL base ›', current.baseURL);
+      if (!baseURL) return;
+      const model = await promptPlain(ui, 'ID do modelo ›', current.model);
+      if (!model) return;
+      ui.hint(current.hasKey ? 'Chave: Enter mantém a atual.' : 'Chave: opcional somente para servidores locais.');
+      const apiKey = await promptSecret(ui, 'API key ›', true);
+      configureProvider({ id, baseURL, model, apiKey });
+    } finally { ui.dispose(); }
+  }
+  process.stdout.write(args.values.get('output-format') === 'json' ? '{"saved":true}\n' : 'Provider saved. Use nexuscode models --remote to check the connection.\n');
+}
+
 async function runProvidersCommand(): Promise<void> {
   const loaded = loadConfig();
   const ui = new TerminalUI();
@@ -586,7 +627,7 @@ async function runProvidersCommand(): Promise<void> {
     }),
   );
   ui.hint('Use: nexuscode --provider <id> --model <modelo> · nexuscode local para testar modelos locais');
-  ui.hint('Chaves: nexuscode auth login · catálogo: nexuscode models');
+  ui.hint('Configurar URL, modelo e chave: nexuscode providers configure · catálogo: nexuscode models');
   ui.blank();
 }
 
@@ -731,7 +772,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (args.flags.has('stdin') && !args.flags.has('print')) {
+  if (args.flags.has('stdin') && !args.flags.has('print') && !(command === 'providers' && args.positional[1] === 'configure')) {
     process.stderr.write('Use --stdin with -p or --print.\n');
     process.exitCode = 1;
     return;
@@ -789,7 +830,9 @@ async function main(): Promise<void> {
       await runModelsCommand(args);
       return;
     case 'providers':
-      await runProvidersCommand();
+      if (args.positional[1] === 'configure') await runProviderSetup(args);
+      else if (args.values.get('output-format') === 'json') process.stdout.write(JSON.stringify(providerSettings()) + '\n');
+      else await runProvidersCommand();
       return;
     case 'local':
       await runLocalCommand();

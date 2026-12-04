@@ -24,7 +24,9 @@ public partial class MainWindow : Window
         new("lmstudio", "LM Studio", "local-model"),
     ];
     private static readonly Provider Demo = new("mock", "Demonstração", "nexus-demo");
-    private static readonly string PreferencesPath = Path.Combine(Engine.DataDirectory, "preferences.json");
+    private static readonly string PreferencesPath = Path.Combine(
+        string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NEXUSCODE_HOME")) ? Engine.DataDirectory
+            : Path.GetFullPath(Environment.GetEnvironmentVariable("NEXUSCODE_HOME")!), "preferences.json");
     private readonly bool demo = Environment.GetCommandLineArgs().Contains("--demo");
     private readonly CancellationTokenSource lifetime = new();
     private readonly DispatcherTimer searchTimer = new() { Interval = TimeSpan.FromMilliseconds(270) };
@@ -32,6 +34,7 @@ public partial class MainWindow : Window
     private string project = "";
     private string? sessionId;
     private Provider provider = Providers[0];
+    private Provider[] availableProviders = Providers;
     private bool selecting;
     private bool busy;
     private int listRevision;
@@ -58,6 +61,7 @@ public partial class MainWindow : Window
         SetProvider(demo ? Demo : Providers.FirstOrDefault(item => item.Id == prefs?.Provider) ?? Providers[0], prefs?.Model);
         ProviderButton.IsEnabled = !demo;
         ModelsButton.IsEnabled = !demo;
+        ConfigureButton.IsEnabled = !demo;
         searchTimer.Tick += async (_, _) =>
         {
             searchTimer.Stop();
@@ -70,7 +74,43 @@ public partial class MainWindow : Window
     private async void WindowLoaded(object sender, RoutedEventArgs e)
     {
         PromptBox.Focus();
+        if (!demo)
+        {
+            SetBusy(true);
+            try
+            {
+                var choices = await engine.ProvidersAsync(project, lifetime.Token);
+                availableProviders = choices.Select(item => new Provider(item.Id, item.Label, item.Model)).ToArray();
+                var prefs = LoadPreferences();
+                var selected = availableProviders.FirstOrDefault(item => item.Id == prefs?.Provider);
+                if (selected is not null) SetProvider(selected, prefs?.Model);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception error) { AddActivity("Provedores", error.Message, true); }
+            finally { SetBusy(false); }
+        }
         await RefreshSessionsAsync();
+    }
+
+    private async void ConfigureProviderClick(object sender, RoutedEventArgs e)
+    {
+        if (busy || demo) return;
+        SetBusy(true);
+        try
+        {
+            var choices = await engine.ProvidersAsync(project, lifetime.Token);
+            if (lifetime.IsCancellationRequested) return;
+            var dialog = new ProviderSettingsWindow(engine, project, choices, provider.Id) { Owner = this };
+            if (dialog.ShowDialog() != true || dialog.Saved is not { } selected) return;
+            var updated = await engine.ProvidersAsync(project, lifetime.Token);
+            availableProviders = updated.Select(item => new Provider(item.Id, item.Label, item.Model)).ToArray();
+            SetProvider(availableProviders.First(item => item.Id == selected.Id), selected.Model);
+            SavePreferences();
+            SetStatus("Provedor configurado. Use Modelos ↻ para verificar a conexão.");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) { SetStatus("Não foi possível configurar o provedor."); AddActivity("Provedores", error.Message, true); }
+        finally { SetBusy(false); }
     }
 
     private async Task RefreshSessionsAsync()
@@ -112,7 +152,7 @@ public partial class MainWindow : Window
         try
         {
             var conversation = await engine.ConversationAsync(project, selected.Id, lifetime.Token);
-            var savedProvider = Array.Find(Providers, item => item.Id == conversation.Provider);
+            var savedProvider = Array.Find(availableProviders, item => item.Id == conversation.Provider);
             if (savedProvider is null && conversation.Provider != Demo.Id)
                 throw new InvalidOperationException("Esta conversa usa um provedor que precisa ser aberto pela CLI.");
             if (!Directory.Exists(conversation.Cwd))
@@ -365,7 +405,7 @@ public partial class MainWindow : Window
             PlacementTarget = ProviderButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
             Background = Brush("SurfaceBrush"), Foreground = Brush("TextBrush"),
         };
-        foreach (var value in Providers)
+        foreach (var value in availableProviders)
         {
             var item = new MenuItem { Header = value.Label, IsCheckable = true, IsChecked = provider == value };
             item.Click += (_, _) => SetProvider(value);
@@ -487,7 +527,7 @@ public partial class MainWindow : Window
         if (demo || provider == Demo || !Directory.Exists(project)) return;
         try
         {
-            Directory.CreateDirectory(Engine.DataDirectory);
+            Directory.CreateDirectory(Path.GetDirectoryName(PreferencesPath)!);
             var bounds = RestoreBounds;
             var width = bounds.IsEmpty ? Width : bounds.Width;
             var height = bounds.IsEmpty ? Height : bounds.Height;

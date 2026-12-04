@@ -1,5 +1,7 @@
 /** Credential storage: env vars first, then ~/.nexuscode/auth.json (0600). */
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { validateProviderURL } from './provider-url.ts';
 import { paths, ensureState } from './paths.ts';
 
 export interface Credential {
@@ -23,6 +25,9 @@ const ENV_KEYS: Record<string, string> = {
   gemini: 'GEMINI_API_KEY',
   mistral: 'MISTRAL_API_KEY',
   cerebras: 'CEREBRAS_API_KEY',
+  xai: 'XAI_API_KEY',
+  together: 'TOGETHER_API_KEY',
+  fireworks: 'FIREWORKS_API_KEY',
   lmstudio: 'LMSTUDIO_API_KEY',
   llamacpp: 'LLAMACPP_API_KEY',
   vllm: 'VLLM_API_KEY',
@@ -39,15 +44,27 @@ export function readAuth(): AuthFile {
   if (!existsSync(file)) return { version: 1, providers: {} };
   try {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<AuthFile>;
-    return { version: 1, providers: raw.providers ?? {} };
+    if (!raw || typeof raw.providers !== 'object' || raw.providers === null || Array.isArray(raw.providers)) throw new Error();
+    const providers: AuthFile['providers'] = Object.create(null);
+    for (const [id, value] of Object.entries(raw.providers)) {
+      if (!/^[a-z][a-z0-9-]{0,63}$/.test(id) || ['constructor', 'prototype'].includes(id) ||
+          !value || typeof value.apiKey !== 'string' || typeof value.addedAt !== 'string' ||
+          (value.baseURL !== undefined && typeof value.baseURL !== 'string')) throw new Error();
+      providers[id] = value;
+    }
+    return { version: 1, providers };
   } catch {
-    return { version: 1, providers: {} };
+    throw new Error('Invalid auth.json. Repair or restore the credentials file before saving changes.');
   }
 }
 
 function writeAuth(auth: AuthFile): void {
   ensureState();
-  writeFileSync(paths.auth(), `${JSON.stringify(auth, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+  const pending = `${paths.auth()}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(pending, `${JSON.stringify(auth, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    renameSync(pending, paths.auth());
+  } finally { if (existsSync(pending)) unlinkSync(pending); }
   try {
     chmodSync(paths.auth(), 0o600);
   } catch {
@@ -56,8 +73,6 @@ function writeAuth(auth: AuthFile): void {
 }
 
 export function credentialFor(provider: string): Credential | null {
-  const generic = process.env.NEXUSCODE_API_KEY;
-  if (generic) return { apiKey: generic, source: 'env', addedAt: new Date().toISOString() };
   const envName = ENV_KEYS[provider];
   if (envName && process.env[envName]) {
     return { apiKey: process.env[envName]!, source: 'env', addedAt: new Date().toISOString() };
@@ -70,6 +85,9 @@ export function credentialFor(provider: string): Credential | null {
 }
 
 export function saveCredential(provider: string, apiKey: string, baseURL?: string): void {
+  if (!/^[a-z][a-z0-9-]{0,63}$/.test(provider) || ['constructor', 'prototype'].includes(provider)) throw new Error('Invalid provider ID.');
+  if (typeof apiKey !== 'string' || !apiKey.trim() || apiKey.length > 8192 || /[\x00-\x20\x7f]/.test(apiKey)) throw new Error('Invalid API key.');
+  if (baseURL) baseURL = validateProviderURL(baseURL);
   const auth = readAuth();
   auth.providers[provider] = {
     apiKey,

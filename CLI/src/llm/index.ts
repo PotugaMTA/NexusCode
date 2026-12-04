@@ -128,6 +128,9 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     group: 'paid',
     keyUrl: 'platform.deepseek.com',
   },
+  { id: 'xai', label: 'xAI / Grok', blurb: 'API de modelos Grok', group: 'paid', keyUrl: 'console.x.ai' },
+  { id: 'together', label: 'Together AI', blurb: 'modelos abertos por API', group: 'paid', keyUrl: 'api.together.ai' },
+  { id: 'fireworks', label: 'Fireworks AI', blurb: 'inferência de modelos por API', group: 'paid', keyUrl: 'fireworks.ai' },
   {
     id: 'custom',
     label: 'Endpoint próprio',
@@ -150,6 +153,9 @@ export const PROVIDER_BASE_URLS: Record<string, string> = {
   gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
   mistral: 'https://api.mistral.ai/v1',
   cerebras: 'https://api.cerebras.ai/v1',
+  xai: 'https://api.x.ai/v1',
+  together: 'https://api.together.ai/v1',
+  fireworks: 'https://api.fireworks.ai/inference/v1',
   ollama: 'http://localhost:11434/v1',
   nexuslocal: 'http://127.0.0.1:8765/v1',
   lmstudio: 'http://localhost:1234/v1',
@@ -159,7 +165,7 @@ export const PROVIDER_BASE_URLS: Record<string, string> = {
 
 /** Providers that speak the OpenAI chat-completions dialect. */
 const OPENAI_STYLE = new Set([
-  'openai', 'deepseek', 'openrouter', 'groq', 'gemini', 'mistral', 'cerebras',
+  'openai', 'deepseek', 'openrouter', 'groq', 'gemini', 'mistral', 'cerebras', 'xai', 'together', 'fireworks',
   'ollama', 'lmstudio', 'llamacpp', 'vllm', 'nexuslocal', 'custom',
 ]);
 

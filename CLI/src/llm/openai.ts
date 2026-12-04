@@ -3,7 +3,8 @@
 import type { Message } from '../core/messages.ts';
 import { textOfBlocks, toolResults } from '../core/messages.ts';
 import { readSse } from './sse.ts';
-import { toProviderError } from './anthropic.ts';
+import { toProviderError, redactProviderMessage } from './anthropic.ts';
+import { validateProviderURL } from '../core/provider-url.ts';
 import {
   ProviderError,
   type ChatParams,
@@ -41,13 +42,14 @@ export class OpenAiProvider implements LlmProvider {
     this.id = opts.id ?? 'openai';
     this.label = opts.label ?? 'OpenAI';
     this.apiKey = opts.apiKey;
-    this.baseURL = opts.baseURL.replace(/\/+$/, '');
+    this.baseURL = validateProviderURL(opts.baseURL);
     this.headers = opts.headers ?? {};
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }
 
   async listModels(): Promise<RemoteModel[]> {
     const response = await this.fetchImpl(`${this.baseURL}/models`, {
+      redirect: 'error',
       headers: { authorization: `Bearer ${this.apiKey}`, ...this.headers },
       signal: AbortSignal.timeout(10_000),
     });
@@ -134,6 +136,7 @@ export class OpenAiProvider implements LlmProvider {
     }
 
     const response = await this.fetchImpl(`${this.baseURL}/chat/completions`, {
+      redirect: 'error',
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -146,7 +149,7 @@ export class OpenAiProvider implements LlmProvider {
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');
-      throw toProviderError(response.status, text);
+      throw toProviderError(response.status, text, [this.apiKey, ...Object.values(this.headers)]);
     }
     if (!response.body) throw new ProviderError('The API returned an empty response body');
 
@@ -165,7 +168,7 @@ export class OpenAiProvider implements LlmProvider {
         continue;
       }
       if (payload.error) {
-        throw new ProviderError(payload.error.message ?? 'Provider error', { retryable: false });
+        throw new ProviderError(redactProviderMessage(payload.error.message ?? 'Provider error', [this.apiKey, ...Object.values(this.headers)]), { retryable: false });
       }
       if (payload.usage) {
         usage.inputTokens = payload.usage.prompt_tokens ?? usage.inputTokens;

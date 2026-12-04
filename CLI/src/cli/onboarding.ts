@@ -94,7 +94,7 @@ export async function selectFromList(
 }
 
 /** Masked input for API keys. */
-export async function promptSecret(ui: TerminalUI, label: string): Promise<string> {
+export async function promptSecret(ui: TerminalUI, label: string, cancelThrows = false): Promise<string> {
   const stdin = ui.stdin;
   const stdout = ui.stdout;
   stdout.write(`  ${P.fg(c().muted)(label)} `);
@@ -109,39 +109,44 @@ export async function promptSecret(ui: TerminalUI, label: string): Promise<strin
   stdin.resume();
   stdin.setEncoding('utf8');
   let value = '';
-  return new Promise<string>((resolve) => {
+  return new Promise<string>((resolve, reject) => {
     const draw = () => {
-      stdout.write(`\r\x1b[2K  ${P.fg(c().muted)(label)} ${P.fg(c().text)(maskKey(value || ' ').trim())}`);
+      stdout.write(`\r\x1b[2K  ${P.fg(c().muted)(label)} ${'*'.repeat(Math.min(value.length, 48))}`);
     };
-    const finish = () => {
+    const finish = (cancelled = false) => {
       stdin.off('data', onData);
+      stdin.off('end', onEnd);
       stdin.pause();
       releaseRaw();
       stdout.write('\n');
-      resolve(value.trim());
+      if (cancelled && cancelThrows) reject(new Error('Configuration cancelled.'));
+      else resolve(value.trim());
     };
+    const onEnd = () => { value = ''; finish(true); };
     const onData = (data: string) => {
       if (data === '\r' || data === '\n') finish();
       else if (data === '\x03' || data === '\x1b') {
         value = '';
-        finish();
+        finish(true);
       } else if (data === '\x7f' || data === '\b') {
         value = value.slice(0, -1);
         draw();
       } else if (!data.startsWith('\x1b')) {
-        value += data.replace(/[\r\n]/g, '');
+        value = (value + data.replace(/[\x00-\x1f\x7f]/g, '')).slice(0, 8192);
         draw();
       }
     };
     stdin.on('data', onData);
+    stdin.once('end', onEnd);
   });
 }
 
 /** Plain text question using the line editor (single line). */
-export async function promptPlain(ui: TerminalUI, label: string): Promise<string> {
+export async function promptPlain(ui: TerminalUI, label: string, initialText = ''): Promise<string> {
   const { LineEditor } = await import('../ui/input.ts');
   const editor = new LineEditor({
     prompt: `  ${P.fg(c().muted)(label)} `,
+    initialText,
     width: ui.columns,
     stdin: ui.stdin,
     stdout: ui.stdout,
@@ -399,11 +404,14 @@ export function detectProviderFromEnv(): string | null {
     ['MISTRAL_API_KEY', 'mistral'],
     ['CEREBRAS_API_KEY', 'cerebras'],
     ['OPENROUTER_API_KEY', 'openrouter'],
+    ['XAI_API_KEY', 'xai'],
+    ['TOGETHER_API_KEY', 'together'],
+    ['FIREWORKS_API_KEY', 'fireworks'],
   ];
   for (const [env, provider] of map) {
     if (process.env[env]) return provider;
   }
-  if (process.env.NEXUSCODE_API_KEY) return 'anthropic';
+  if (process.env.NEXUSCODE_API_KEY) return 'custom';
   return null;
 }
 

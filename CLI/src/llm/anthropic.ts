@@ -2,6 +2,7 @@
 import type { Message } from '../core/messages.ts';
 import { textOfBlocks, toolResults } from '../core/messages.ts';
 import { readSse } from './sse.ts';
+import { validateProviderURL } from '../core/provider-url.ts';
 import {
   ProviderError,
   statusRetryable,
@@ -38,17 +39,18 @@ export class AnthropicProvider implements LlmProvider {
 
   constructor(opts: AnthropicOptions) {
     this.apiKey = opts.apiKey;
-    this.baseURL = (opts.baseURL ?? 'https://api.anthropic.com').replace(/\/+$/, '');
+    this.baseURL = validateProviderURL(opts.baseURL ?? 'https://api.anthropic.com');
     this.headers = opts.headers ?? {};
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }
 
   async listModels(): Promise<RemoteModel[]> {
     const response = await this.fetchImpl(`${this.baseURL}/v1/models?limit=100`, {
+      redirect: 'error',
       headers: { 'x-api-key': this.apiKey, 'anthropic-version': API_VERSION, ...this.headers },
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) throw toProviderError(response.status, await response.text().catch(() => ''));
+    if (!response.ok) throw toProviderError(response.status, await response.text().catch(() => ''), [this.apiKey, ...Object.values(this.headers)]);
     const payload = (await response.json()) as any;
     return (payload?.data ?? [])
       .map((model: any) => ({ id: String(model.id ?? ''), ...(model.display_name ? { label: String(model.display_name) } : {}) }))
@@ -99,6 +101,7 @@ export class AnthropicProvider implements LlmProvider {
     }
 
     const response = await this.fetchImpl(`${this.baseURL}/v1/messages`, {
+      redirect: 'error',
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -112,7 +115,7 @@ export class AnthropicProvider implements LlmProvider {
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');
-      throw toProviderError(response.status, text);
+      throw toProviderError(response.status, text, [this.apiKey, ...Object.values(this.headers)]);
     }
     if (!response.body) throw new ProviderError('Anthropic returned an empty response body');
 
@@ -187,7 +190,7 @@ export class AnthropicProvider implements LlmProvider {
           break;
         case 'error': {
           const message = payload.error?.message ?? 'Anthropic returned an error';
-          throw new ProviderError(message, { status: 500, retryable: false });
+          throw new ProviderError(redactProviderMessage(message, [this.apiKey, ...Object.values(this.headers)]), { status: 500, retryable: false });
         }
         default:
           break;
@@ -224,14 +227,15 @@ function mapStop(reason: string): StopReason {
   }
 }
 
-export function toProviderError(status: number, body: string): ProviderError {
-  let message = body.slice(0, 600);
+export function toProviderError(status: number, body: string, secrets: string[] = []): ProviderError {
+  let message = body;
   try {
     const parsed = JSON.parse(body);
     message = parsed.error?.message ?? parsed.message ?? message;
   } catch {
     /* keep raw text */
   }
+  message = redactProviderMessage(message, secrets);
   const hint =
     status === 401
       ? 'Check your API key with `nexuscode auth status`.'
@@ -246,6 +250,12 @@ export function toProviderError(status: number, body: string): ProviderError {
     status,
     retryable: statusRetryable(status),
   });
+}
+
+export function redactProviderMessage(value: unknown, secrets: string[]): string {
+  let message = String(value);
+  for (const secret of secrets) if (secret) message = message.split(secret).join('[redacted]');
+  return message.slice(0, 600).replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
 }
 
 export { textOfBlocks, toolResults };

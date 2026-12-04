@@ -16,6 +16,7 @@ export interface McpServerConfig {
 }
 
 export interface ProviderConfig {
+  model?: string;
   baseURL?: string;
   apiKeyEnv?: string;
   headers?: Record<string, string>;
@@ -246,6 +247,10 @@ function coerce(raw: string): unknown {
 /** Default model per provider when the configured one does not belong. */
 export function defaultModelFor(provider: string): string {
   switch (provider) {
+    case 'xai':
+    case 'together':
+    case 'fireworks':
+      return '';
     case 'nexuslocal':
       return 'nexus-python-v1';
     case 'anthropic':

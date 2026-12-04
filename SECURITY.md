@@ -34,6 +34,15 @@ channel without publishing exploit details. Fixes target the latest source versi
 - Credentials saved by onboarding are stored as plaintext in `auth.json` under
   `NEXUSCODE_HOME` (default `~/.nexuscode`). POSIX permissions are restricted to `0600`;
   Windows protection depends on your account's filesystem ACLs. This is not a vault.
+- Provider settings reach the CLI via stdin, not command-line arguments. Key entry
+  is masked and provider listings exclude keys. Credential writes replace the file
+  atomically; malformed credential files fail closed instead of being overwritten.
+- Model-provider URLs require HTTPS except exact loopback hosts. Embedded URL
+  credentials, query parameters and fragments are rejected. Authenticated requests
+  do not follow redirects, and provider error messages redact the configured key.
+  This does not sandbox a user-selected endpoint: it receives the conversation.
+- `NEXUSCODE_API_KEY` is scoped to the `custom` provider; use provider-specific
+  environment variables for cloud APIs. Environment credentials override saved keys.
 - Sessions and backups can contain private code and outputs. Protect and delete
   them according to your needs; do not attach them wholesale to bug reports.
 - `WebFetch` permits public HTTP(S) addresses, validates DNS records in the socket
