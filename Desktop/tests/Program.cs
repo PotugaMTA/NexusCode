@@ -79,6 +79,15 @@ internal static class Program
             Check(!cleared.Visible, "Nova conversa esconde o painel");
             Check(cleared.Items.Length == 0, "Nova conversa limpa os itens do painel");
             Check(cleared.Counter.Length == 0, "Nova conversa limpa o contador");
+            Check(RunOnUi(() => window.OpenConversationAsync(sessionId)), "conversa reaberta antes de apagar");
+            var keep = Path.Combine(project, "keep.txt");
+            File.WriteAllText(keep, "preserve project files");
+            Check(RunOnUi(() => window.DeleteConversationAsync(sessionId)), "apagar conversa pelo motor real");
+            Check(!File.Exists(Path.Combine(home, "sessions", sessionId + ".json")), "histórico apagado do disco");
+            Check(File.ReadAllText(keep) == "preserve project files", "apagar conversa preserva arquivos do projeto");
+            Check(!window.PlanState().Visible, "apagar a conversa ativa limpa o plano");
+            var prompt = (System.Windows.Controls.TextBox)window.FindName("PromptBox");
+            Check(prompt.BorderThickness == new Thickness(0), "campo de mensagem sem moldura interna");
         }
         catch (Exception error)
         {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Desktop: tema escuro neutro, campo de mensagem sem moldura nativa azul, ajustes recolhíveis e menu por conversa com exclusão confirmada.
+- CLI: painel inicial em duas colunas, monograma compacto e prompt entre separadores logo abaixo de conversas curtas.
+
 - Revisão: listas de ferramentas dos subagentes são aplicadas também na execução; nomes desconhecidos não liberam ferramentas.
 - `/rewind` conta turnos corretamente e descarta checkpoints invalidados pela compactação.
 - Comandos personalizados preservam `$1` literal nos argumentos; saída dos hooks é limitada também em erros e bloqueios.

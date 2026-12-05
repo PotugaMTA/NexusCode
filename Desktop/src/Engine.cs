@@ -62,6 +62,9 @@ internal sealed class Engine
     internal Task<Conversation> ConversationAsync(string cwd, string id, CancellationToken token) =>
         ReadJsonAsync<Conversation>(cwd, ["sessions", "--show", id, "--output-format", "json"], token);
 
+    internal Task DeleteConversationAsync(string cwd, string id, CancellationToken token) =>
+        RunAsync(cwd, ["delete", id], null, _ => { }, token);
+
     internal async Task<EngineEvent> SendAsync(string cwd, string provider, string model, string? sessionId,
         bool allowEdits, string prompt, Action<EngineEvent> onEvent, CancellationToken token)
     {

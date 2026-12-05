@@ -79,7 +79,12 @@ build outputs and are not checked into Git.
 The plan the model keeps with `TodoWrite` appears above the composer, and the
 status bar reports tokens, estimated cost and duration for the last answer.
 
-Use **Modelos ↻** to discover models from the selected provider using the same
+Open **Ajustes** in the composer for the model, connection and edit permissions.
+Use the **⋯** menu beside a conversation to open or delete it. Deletion asks for
+confirmation and removes the saved transcript only, preserving project files.
+The neutral dark theme uses a single rounded composer with a subtle focus border.
+
+Use **Ajustes → Modelos ↻** to discover models from the selected provider using the same
 configuration as the CLI. Streaming text is rendered in batches to reduce layout
 work. Scroll up to read previous messages without following each new token;
 **Ir para a última mensagem** returns to the live answer. The composer remains
@@ -89,7 +94,8 @@ The restored window has rounded corners and remembers its previous size. Windows
 to focus the message box, **Ctrl+F** to search conversations, or **Ctrl+N** to start
 a new conversation.
 
-Interactive CLI sessions also keep the composer fixed below a bounded transcript.
+The CLI opens with a two-column welcome dashboard on wide terminals. Its composer
+sits directly below short conversations and stays on screen as the transcript grows.
 Use Page Up / Page Down to browse it, or set `NEXUSCODE_INLINE=1` for traditional
 terminal output and accessibility tools. Print mode and pipes are unchanged.
 

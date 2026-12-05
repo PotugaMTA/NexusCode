@@ -233,7 +233,7 @@ export class App implements CommandHost {
         height: this.ui.rows,
       });
     }
-    this.ui.hint(`Type /help for commands · @file to attach · #note to remember · ctrl+j for a new line`);
+    this.ui.hint(`/help commands · @file attach · #note remember`);
     this.ui.blank();
   }
 

@@ -127,18 +127,19 @@ export class ChatScreen {
   render(): void {
     if (!this.active) return;
     const width = Math.max(1, (this.output.columns ?? 80) - 1);
-    const height = Math.max(3, this.output.rows ?? 24);
-    const count = Math.min(this.composer.length || 1, Math.max(1, height - 3));
+    const height = Math.max(4, this.output.rows ?? 24);
+    const count = Math.min(this.composer.length || 1, Math.max(1, height - 4));
     const start = Math.max(0, this.caret.row - count + 1);
     const input = this.composer.slice(start, start + count);
-    const available = height - count - 2;
+    const available = height - count - 3;
     const all = [...this.history, ...(this.tail ? [this.tail] : [])].flatMap(line => this.wrapLine(line, width));
     this.offset = Math.min(this.offset, Math.max(0, all.length - available));
     const end = Math.max(0, all.length - this.offset);
     const visible = all.slice(Math.max(0, end - available), end);
-    while (visible.length < available) visible.push('');
-    const rows = [...visible, '─'.repeat(width), ...input,
-      this.offset ? 'Page Down: latest messages · Page Up: history' : 'Enter: send · Page Up/Down: history · Esc: interrupt'];
+    const inputTop = visible.length;
+    const rows = [...visible, '─'.repeat(width), ...input, '─'.repeat(width),
+      this.offset ? 'Page Down: latest messages · Page Up: history' : '? shortcuts · Enter send · Ctrl+J newline · Esc interrupt'];
+    while (rows.length < height) rows.push('');
     let frame = '\x1b[?25l';
     rows.forEach((line, index) => {
       // Defense in depth for the editor and status text too.
@@ -147,7 +148,7 @@ export class ChatScreen {
         .replace(/\x1b\[[\d;]*m|[\x00-\x1f\x7f-\x9f]/g, token => token.startsWith('\x1b[') ? token : '');
       frame += `\x1b[${index + 1};1H\x1b[2K${truncate(safe, width)}\x1b[0m`;
     });
-    const row = available + 2 + Math.max(0, Math.min(count - 1, this.caret.row - start));
+    const row = inputTop + 2 + Math.max(0, Math.min(count - 1, this.caret.row - start));
     const col = Math.min(width, Math.max(0, this.caret.col)) + 1;
     frame += `\x1b[${row};${col}H\x1b[?25h`;
     if (frame === this.lastFrame) return;

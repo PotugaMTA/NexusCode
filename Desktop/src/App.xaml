@@ -3,14 +3,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
   <Application.Resources>
-    <SolidColorBrush x:Key="WindowBrush" Color="#0B1411" />
-    <SolidColorBrush x:Key="RailBrush" Color="#111D18" />
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#14231C" />
-    <SolidColorBrush x:Key="HoverBrush" Color="#20372B" />
-    <SolidColorBrush x:Key="LineBrush" Color="#30483B" />
-    <SolidColorBrush x:Key="TextBrush" Color="#ECF7F0" />
-    <SolidColorBrush x:Key="MutedBrush" Color="#A1BCAB" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#81EEAC" />
+    <SolidColorBrush x:Key="WindowBrush" Color="#141517" />
+    <SolidColorBrush x:Key="RailBrush" Color="#1B1C1F" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#25272B" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#303338" />
+    <SolidColorBrush x:Key="LineBrush" Color="#36393E" />
+    <SolidColorBrush x:Key="TextBrush" Color="#ECEDEF" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#A3A7AF" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#83DBB4" />
     <SolidColorBrush x:Key="WarningBrush" Color="#F6CE92" />
 
     <Style x:Key="Caption" TargetType="TextBlock">
@@ -41,7 +41,7 @@
                   <Thumb MinHeight="20">
                     <Thumb.Template>
                       <ControlTemplate TargetType="Thumb">
-                        <Border Background="#426553" CornerRadius="3" />
+                        <Border Background="#52565E" CornerRadius="3" />
                       </ControlTemplate>
                     </Thumb.Template>
                   </Thumb>
@@ -105,11 +105,28 @@
       <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
       <Setter Property="SelectionBrush" Value="#397453" />
       <Setter Property="Padding" Value="8,6" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
+              <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" />
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
       <Style.Triggers>
         <Trigger Property="IsKeyboardFocused" Value="True">
           <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
         </Trigger>
       </Style.Triggers>
+    </Style>
+    <Style x:Key="ComposerInput" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     </Style>
     <Style TargetType="RadioButton">
       <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
@@ -119,6 +136,41 @@
     <Style TargetType="ToolTip">
       <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
       <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style TargetType="ContextMenu">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ContextMenu">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="1" CornerRadius="10" Padding="5">
+              <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="MenuItem">
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="MenuItem">
+            <Border x:Name="MenuFrame" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="Check" Text="✓" Width="20" Visibility="Collapsed" Foreground="{StaticResource AccentBrush}" />
+                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="MenuFrame" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
+              <Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible" /></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
   </Application.Resources>
 </Application>

@@ -22,6 +22,18 @@ test('unchanged frames do not write to the terminal again', () => {
   screen.dispose();
 });
 
+test('short conversations place the composer below content and clear the remaining rows', () => {
+  const { screen, chunks } = fixture();
+  screen.write('Welcome\n');
+  screen.setComposer(['❯ draft'], 0, 7);
+  screen.render();
+  const frame = chunks.at(-1)!;
+  assert.match(frame, /\x1b\[3;1H\x1b\[2K❯ draft/);
+  assert.match(frame, /\x1b\[12;1H\x1b\[2K/);
+  assert.match(frame, /\x1b\[3;8H/);
+  screen.dispose();
+});
+
 test('screen schedules new updates after an inline dialog closes', async () => {
   const { screen, chunks } = fixture();
   screen.write('before\n');

@@ -161,6 +161,49 @@ public partial class MainWindow : Window
         }
     }
 
+    private void SessionActionsClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (busy || sender is not Button { DataContext: SessionItem item } button) return;
+        var menu = new ContextMenu { PlacementTarget = button, Background = Brush("SurfaceBrush"), Foreground = Brush("TextBrush") };
+        var open = new MenuItem { Header = "Abrir conversa" };
+        open.Click += async (_, _) => { if (!busy) await OpenConversationAsync(item.Id); };
+        var delete = new MenuItem { Header = "Apagar conversa…" };
+        delete.Click += async (_, _) =>
+        {
+            if (busy) return;
+            if (MessageBox.Show(this, $"Apagar a conversa ‘{item.Title}’?\n\nO histórico será removido. Os arquivos do projeto não serão alterados.",
+                "Apagar conversa", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            await DeleteConversationAsync(item.Id);
+        };
+        menu.Items.Add(open);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(delete);
+        menu.IsOpen = true;
+    }
+
+    internal async Task<bool> DeleteConversationAsync(string id)
+    {
+        if (busy) return false;
+        SetBusy(true);
+        try
+        {
+            await engine.DeleteConversationAsync(project, id, lifetime.Token);
+            if (sessionId == id) ClearConversation();
+            await RefreshSessionsAsync();
+            SetStatus("Conversa apagada");
+            return true;
+        }
+        catch (OperationCanceledException) { return false; }
+        catch (Exception error) { SetStatus("Não foi possível apagar a conversa."); AddActivity("Histórico", error.Message, true); return false; }
+        finally { SetBusy(false); }
+    }
+
+    private void ToggleOptionsClick(object sender, RoutedEventArgs e)
+    {
+        OptionsPanel.Visibility = OptionsPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     /// <summary>Open a saved conversation; the sidebar and the plan test share this path.</summary>
     internal async Task<bool> OpenConversationAsync(string id)
     {
@@ -380,9 +423,11 @@ public partial class MainWindow : Window
         panel.Children.Add(body);
         Transcript.Children.Add(new Border
         {
-            Child = panel, Background = Brush(fromUser ? "HoverBrush" : "SurfaceBrush"),
-            BorderBrush = Brush("LineBrush"), BorderThickness = new Thickness(1), Padding = new Thickness(13, 9, 13, 9),
-            CornerRadius = new CornerRadius(10), Margin = new Thickness(fromUser ? 40 : 0, 0, 0, 12),
+            Child = panel, Background = fromUser ? Brush("SurfaceBrush") : Brushes.Transparent,
+            BorderThickness = new Thickness(0), Padding = new Thickness(16, 12, 16, 12),
+            CornerRadius = new CornerRadius(18), Margin = new Thickness(fromUser ? 80 : 0, 0, 0, 22),
+            HorizontalAlignment = fromUser ? HorizontalAlignment.Right : HorizontalAlignment.Stretch,
+            MaxWidth = 780,
         });
         if (scroll) TranscriptScroll.ScrollToEnd();
         return body;
@@ -520,6 +565,7 @@ public partial class MainWindow : Window
     private void SetBusy(bool value)
     {
         busy = value;
+        ProviderButton.IsEnabled = ConfigureButton.IsEnabled = !value && !demo;
         NewButton.IsEnabled = ProjectButton.IsEnabled = SessionList.IsEnabled = OptionsPanel.IsEnabled = !value;
         SendButton.Visibility = request is null || !value ? Visibility.Visible : Visibility.Collapsed;
         SendButton.IsEnabled = !value && !string.IsNullOrWhiteSpace(PromptBox.Text);
