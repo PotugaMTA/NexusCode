@@ -9,7 +9,8 @@ if not defined NEXUS_CLI (
 )
 REM Search PATH explicitly: never execute a node.exe planted in the current project.
 set "NEXUS_NODE="
-for /f "delims=" %%N in ('""%SystemRoot%\System32\where.exe" "$PATH:node.exe""') do if not defined NEXUS_NODE set "NEXUS_NODE=%%N"
+if exist "%~dp0..\runtime\node.exe" set "NEXUS_NODE=%~dp0..\runtime\node.exe"
+if not defined NEXUS_NODE for /f "delims=" %%N in ('""%SystemRoot%\System32\where.exe" "$PATH:node.exe""') do if not defined NEXUS_NODE set "NEXUS_NODE=%%N"
 if not defined NEXUS_NODE (
   echo [NexusCode] Instale Node.js 20.11 ou superior para executar a CLI.
   exit /b 1

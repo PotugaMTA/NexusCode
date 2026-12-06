@@ -31,6 +31,7 @@ REVISAO-LOCAL.md
 **/*.db
 **/*.db-shm
 **/*.db-wal
+artifacts/
 Desktop-WPF/src/bin/
 Desktop-WPF/src/obj/
 Desktop-WPF/src/publish/

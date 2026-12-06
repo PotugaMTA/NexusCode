@@ -14,6 +14,14 @@ claimed. Local models require suitable hardware, and cloud services may charge f
 
 ## Quick start
 
+### Windows download (Desktop + CLI)
+
+Download `NexusCode-1.2.0-Windows-x64.zip` from the [GitHub release](https://github.com/PotugaMTA/NexusCode/releases/tag/v1.2.0), extract the whole archive and run `Instalar.cmd`.
+It installs the WPF Desktop and CLI for your user, creates Desktop/Start menu shortcuts and adds `nexuscode` to your user PATH. Close and reopen CMD/Windows Terminal, then type `nexuscode`.
+Node.js and .NET are included; administrator access is not required. The package is unsigned and includes a published SHA256 checksum. The local Electron preview is not included.
+
+### Build from source
+
 Install Git and Node.js 22.13+ (or 24), then:
 
 ```sh

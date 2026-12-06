@@ -152,6 +152,8 @@ internal sealed class Engine
 
     private static string FindNode()
     {
+        var bundled = Path.Combine(AppContext.BaseDirectory, "runtime", "node.exe");
+        if (File.Exists(bundled)) return bundled;
         foreach (var path in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var folder = path.Trim().Trim('"');
