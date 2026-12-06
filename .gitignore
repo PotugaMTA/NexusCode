@@ -19,3 +19,22 @@ Desktop/*.exe
 *.tmp
 .DS_Store
 Thumbs.db
+
+# Local extracted preview and generated WPF output (not a source release).
+Desktop/out/
+Desktop/resources/opencode-cli.exe
+Desktop/node_modules/
+Desktop/resources/
+Desktop/upstream-package.json
+REVISAO-LOCAL.md
+**/auth.json
+**/*.db
+**/*.db-shm
+**/*.db-wal
+Desktop-WPF/src/bin/
+Desktop-WPF/src/obj/
+Desktop-WPF/src/publish/
+Desktop-WPF/tests/bin/
+Desktop-WPF/tests/obj/
+Desktop-WPF/*.exe
+Desktop-WPF/*.pdb

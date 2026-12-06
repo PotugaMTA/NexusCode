@@ -57,11 +57,14 @@ jobs:
           dotnet-version: '8.0.x'
       - run: npm ci
         working-directory: CLI
-      - run: ./Desktop/build.ps1
+      - run: ./Desktop-WPF/build.ps1
         shell: pwsh
-      - run: ./Desktop/test-plan.ps1
+      - run: ./Desktop-WPF/test-plan.ps1
         shell: pwsh
+      - run: ./Launcher/test-launcher.ps1
+        shell: pwsh
+      - run: npm test --prefix Desktop
       - uses: actions/upload-artifact@v4
         with:
           name: NexusCode-Windows-x64
-          path: Desktop/NexusCode.exe
+          path: Desktop-WPF/NexusCode.exe

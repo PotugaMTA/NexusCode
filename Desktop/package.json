@@ -1,0 +1,14 @@
+{
+  "name": "nexuscode-desktop-preview",
+  "private": true,
+  "version": "1.2.0",
+  "type": "module",
+  "description": "Local adaptation of an extracted desktop bundle; not a source distribution",
+  "main": "bootstrap.mjs",
+  "scripts": {
+    "start": "powershell -NoProfile -ExecutionPolicy Bypass -File ./start.ps1",
+    "adapt": "node tools/adapt-local.mjs",
+    "test": "node --test test/window-appearance.test.mjs",
+    "test:local": "node --test test/*.test.mjs"
+  }
+}

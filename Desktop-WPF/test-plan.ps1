@@ -3,7 +3,7 @@
   Gera o motor da CLI (o Desktop o embute), roda o harness WPF e devolve o
   código de saída. Falha se o painel deixar de refletir a sessão ou os eventos.
 
-  Uso:  powershell -ExecutionPolicy Bypass -File Desktop/test-plan.ps1
+  Uso:  powershell -ExecutionPolicy Bypass -File Desktop-WPF/test-plan.ps1
 #>
 $ErrorActionPreference = 'Stop'
 $cli = Join-Path (Split-Path -Parent $PSScriptRoot) 'CLI'

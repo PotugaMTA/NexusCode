@@ -3,12 +3,12 @@
   espera a janela aparecer, confirma que o processo continua respondendo e então
   encerra apenas o processo que ele mesmo criou.
 
-  Uso:  powershell -ExecutionPolicy Bypass -File Desktop/smoke.ps1
+  Uso:  powershell -ExecutionPolicy Bypass -File Desktop-WPF/smoke.ps1
 #>
 $ErrorActionPreference = 'Stop'
 $exe = Join-Path $PSScriptRoot 'NexusCode.exe'
 if (-not (Test-Path -LiteralPath $exe)) {
-    throw "Executável ausente. Rode Desktop/build.ps1 antes do smoke test."
+    throw "Executável ausente. Rode Desktop-WPF/build.ps1 antes do smoke test."
 }
 
 $process = Start-Process -FilePath $exe -ArgumentList '--demo' -WindowStyle Hidden -PassThru

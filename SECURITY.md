@@ -63,3 +63,11 @@ channel without publishing exploit details. Fixes target the latest source versi
 
 No independent security audit has been performed. Automated regression tests
 verify specific cases and do not establish that the agent is safe for every task.
+
+## Optional local Electron preview
+
+`Desktop/` integration scripts can launch a separately supplied third-party engine.
+That engine does not inherit the NexusCode CLI permission or credential guarantees
+above. Extracted bundles, executables, dependencies and original resources are not
+distributed in this repository. The buildable NexusCode companion is `Desktop-WPF/`.
+See the [review scope and limitations](docs/SECURITY-REVIEW-2026-12-06.md).

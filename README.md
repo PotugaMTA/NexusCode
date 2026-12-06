@@ -1,5 +1,7 @@
 # NexusCode
 
+> Folder guide: [project structure](docs/PROJECT-STRUCTURE.md). The buildable NexusCode desktop is in `Desktop-WPF/`; `Desktop/` contains optional local preview integration scripts, without third-party bundles.
+
 [![CI](https://github.com/PotugaMTA/NexusCode/actions/workflows/ci.yml/badge.svg)](https://github.com/PotugaMTA/NexusCode/actions/workflows/ci.yml)
 
 A local-first coding agent for your terminal, with explicit tool permissions and
@@ -68,10 +70,10 @@ Build from source with Node.js 22.13+ and the .NET 8 SDK:
 cd CLI
 npm ci
 cd ..
-./Desktop/build.ps1
+./Desktop-WPF/build.ps1
 ```
 
-The output is `Desktop/NexusCode.exe`. Running it requires the .NET Desktop Runtime
+The output is `Desktop-WPF/NexusCode.exe`. Running it requires the .NET Desktop Runtime
 8 and Node.js 20.11+. The desktop starts in read-only mode; enable edits per
 conversation. Interactive command approvals require the CLI. Executables are
 build outputs and are not checked into Git.
@@ -115,10 +117,10 @@ demo mode, waits for the window, checks the process still responds, and closes
 only the process it started.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File Desktop/smoke.ps1
+powershell -ExecutionPolicy Bypass -File Desktop-WPF/smoke.ps1
 ```
 
-The plan/TODO panel is tested end to end without any model. `Desktop/test-plan.ps1`
+The plan/TODO panel is tested end to end without any model. `Desktop-WPF/test-plan.ps1`
 writes a saved session containing todos, opens it through the same path the sidebar
 uses (`MainWindow` → `Engine` → `nexuscode sessions --show`), and checks the
 rendered items, the completed counter, a live `TodoWrite` event, the usage line and
@@ -126,7 +128,7 @@ the panel being cleared by **Nova conversa**. Removing either link makes the tes
 fail, which is how the wiring is verified.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File Desktop/test-plan.ps1
+powershell -ExecutionPolicy Bypass -File Desktop-WPF/test-plan.ps1
 ```
 
 GitHub Actions runs CLI checks on Windows, Linux and macOS with Node.js 22 and 24,

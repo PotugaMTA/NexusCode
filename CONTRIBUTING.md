@@ -31,7 +31,7 @@ credentials in environment variables. `NEXUSCODE_HOME` changes the state directo
 - Never commit `.env`, auth files, session history, private prompts, or build outputs.
 
 The CLI has no runtime dependencies. Discuss new runtime dependencies before adding
-one. The Windows companion is built separately using `Desktop/build.ps1` and .NET 8.
+one. The Windows companion is built separately using `Desktop-WPF/build.ps1` and .NET 8.
 See [CLI architecture](CLI/docs/architecture.md) and [security policy](SECURITY.md).
 
 Contributions are distributed under the project's MIT license. Be respectful and
