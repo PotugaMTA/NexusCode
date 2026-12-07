@@ -1,150 +1,70 @@
-# NexusCode
+<p align="center">
+  <img src="branding/out/logo-256.png" width="112" height="112" alt="Nexus Logo" />
+</p>
 
-> Folder guide: [project structure](docs/PROJECT-STRUCTURE.md). The buildable NexusCode desktop is in `Desktop-WPF/`; `Desktop/` contains optional local preview integration scripts, without third-party bundles.
+<h1 align="center">Nexus</h1>
 
-[![CI](https://github.com/PotugaMTA/NexusCode/actions/workflows/ci.yml/badge.svg)](https://github.com/PotugaMTA/NexusCode/actions/workflows/ci.yml)
+<p align="center">
+  Agente de codigo open source com <strong>CLI (TUI)</strong> e <strong>Desktop</strong> para Windows, baseado no <a href="https://github.com/anomalyco/opencode">OpenCode</a> (Licenca MIT).
+</p>
 
-A local-first coding agent for your terminal, with explicit tool permissions and
-an optional Windows desktop companion. Use Ollama or a compatible local runtime,
-or configure a cloud provider with your own API key.
+---
 
-**Status:** early-stage software. Review generated changes and commands before
-using them. The repository is the source of truth; no npm registry release is
-claimed. Local models require suitable hardware, and cloud services may charge fees.
+## O que vem incluido
 
-## Quick start
+- **Nexus CLI (`nexus`)**: interface interativa no terminal (TUI) com wordmark verde, gerenciamento de sessoes, edicao de arquivos, execucao de comandos, MCP servers e suporte a varios provedores de IA (Anthropic, OpenAI, Google, Ollama, OpenRouter, etc.).
+- **Nexus Desktop (`Nexus.exe`)**: aplicativo Electron completo com a mesma engine da CLI integrada, icone verde do Nexus, terminal embutido, visualizacao de diffs, abas e historico compartilhado.
+- **Dados isolados**: configuracoes, sessoes e cache ficam separados em `nexus` (`~/.config/nexus`, `~/.local/share/nexus` e `%APPDATA%\ai.nexuscode.desktop`), sem conflitar com outras instalacoes.
+- **Auto-update seguro**: atualizacoes automaticas do upstream sao desativadas por padrao para evitar sobrescrever o Nexus.
 
-### Windows download (Desktop + CLI)
+## Instalacao rapida (Windows)
 
-Download `NexusCode-1.2.0-Windows-x64.zip` from the [GitHub release](https://github.com/PotugaMTA/NexusCode/releases/tag/v1.2.0), extract the whole archive and run `Instalar.cmd`.
-It installs the WPF Desktop and CLI for your user, creates Desktop/Start menu shortcuts and adds `nexuscode` to your user PATH. Close and reopen CMD/Windows Terminal, then type `nexuscode`.
-Node.js and .NET are included; administrator access is not required. The package is unsigned and includes a published SHA256 checksum. The local Electron preview is not included.
+Basta clonar o repositorio e executar **`Instalar.cmd`** (nao precisa de administrador):
 
-### Build from source
-
-Install Git and Node.js 22.13+ (or 24), then:
-
-```sh
+```powershell
 git clone https://github.com/PotugaMTA/NexusCode.git
-cd NexusCode/CLI
-npm ci
-npm run build
-node bin/nexuscode.js --help
-node bin/nexuscode.js
+cd NexusCode
+.\Instalar.cmd
 ```
 
-The first run guides you through choosing a provider. For local inference, install
-and start Ollama separately and download a model that supports tool calling.
-Model quality determines how reliably the agent completes tasks.
+O instalador faz tudo automaticamente:
+1. Usa o Bun `1.4.4` (ou baixa uma copia local temporaria em `_tools/` se necessario).
+2. Instala as dependencias e compila a **CLI (`windows-x64-baseline`)** e o **Nexus Desktop (`Nexus.exe`)**.
+3. Instala em `%LOCALAPPDATA%\Programs\Nexus`.
+4. Adiciona o comando `nexus` ao `PATH` do usuario.
+5. Cria o atalho **Nexus** na Area de Trabalho e no Menu Iniciar.
 
-Optional: run `npm link` inside `CLI` to make `nexuscode` available globally.
-`node bin/nexuscode.js demo` runs an offline demonstration in a temporary workspace;
-it requires no API key. The regular agent works in your current project directory.
+Depois de instalar:
+- Clique no atalho **Nexus** para abrir o Desktop.
+- Ou abra um novo terminal e digite `nexus` (ou use `Nexus.cmd` na raiz do projeto).
 
-## What is implemented
-
-- Read/search files, propose and apply edits, and run approved shell commands.
-- `plan`, `ask`, `accept-edits` and `yolo` permission modes; `ask` is the default.
-- Persistent conversations, context compaction and backups for undoing file edits.
-- File edits require a complete read of the original; partial reads cannot silently truncate your files.
-- Local runtimes and configurable cloud providers; MCP servers over stdio.
-- Custom slash commands from `.nexuscode/commands/*.md`, file-defined subagents
-  (`.nexuscode/agents/*.md` with `subagent_type`), lifecycle hooks (`PreToolUse`,
-  `PostToolUse`, `UserPromptSubmit`) and project memory (`/memory`, `#note`,
-  user-level `~/.nexuscode/NEXUSCODE.md`).
-- `/rewind` checkpoints per turn: list the saved turns and return the conversation
-  to the state before one of them, safely refusing when there is nothing to undo.
-- A Windows WPF companion that uses the same CLI engine and session history, with a
-  live plan/TODO panel and a per-answer token, cost and duration line.
-
-These are application-level permissions, not an operating-system sandbox.
-Read the [security and privacy boundaries](SECURITY.md) before granting broad access.
-
-## Documentation
-
-- [Manual completo em português](CLI/README.md)
-- [Providers](CLI/docs/providers.md)
-- [Permissions](CLI/docs/permissions.md)
-- [Custom commands, hooks and memory](CLI/docs/extending.md)
-- [Architecture](CLI/docs/architecture.md)
-- [Contributing and local verification](CONTRIBUTING.md)
-- [Changelog](CLI/CHANGELOG.md)
-
-## Windows desktop
-
-Build from source with Node.js 22.13+ and the .NET 8 SDK:
+## Compilar sem instalar
 
 ```powershell
-cd CLI
-npm ci
-cd ..
-./Desktop-WPF/build.ps1
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1
 ```
 
-The output is `Desktop-WPF/NexusCode.exe`. Running it requires the .NET Desktop Runtime
-8 and Node.js 20.11+. The desktop starts in read-only mode; enable edits per
-conversation. Interactive command approvals require the CLI. Executables are
-build outputs and are not checked into Git.
+A saida pronta para uso fica em `dist/desktop/app/`.
 
-The plan the model keeps with `TodoWrite` appears above the composer, and the
-status bar reports tokens, estimated cost and duration for the last answer.
+## Personalizar icones e marca
 
-Open **Ajustes** in the composer for the model, connection and edit permissions.
-Use the **⋯** menu beside a conversation to open or delete it. Deletion asks for
-confirmation and removes the saved transcript only, preserving project files.
-The neutral dark theme uses a single rounded composer with a subtle focus border.
-
-Use **Ajustes → Modelos ↻** to discover models from the selected provider using the same
-configuration as the CLI. Streaming text is rendered in batches to reduce layout
-work. Scroll up to read previous messages without following each new token;
-**Ir para a última mensagem** returns to the live answer. The composer remains
-available for drafting the next message, and **Interromper** cancels generation.
-The restored window has rounded corners and remembers its previous size. Windows
-11 uses native DWM rounding; maximized windows keep square corners. Press **Ctrl+L**
-to focus the message box, **Ctrl+F** to search conversations, or **Ctrl+N** to start
-a new conversation.
-
-The CLI opens with a two-column welcome dashboard on wide terminals. Its composer
-sits directly below short conversations and stays on screen as the transcript grows.
-Use Page Up / Page Down to browse it, or set `NEXUSCODE_INLINE=1` for traditional
-terminal output and accessibility tools. Print mode and pipes are unchanged.
-
-## Verification
-
-```sh
-cd CLI
-npm ci
-npm run typecheck
-npm test
-npm run build
-npm run test:package
-```
-
-The desktop has its own startup smoke test: it launches the built executable in
-demo mode, waits for the window, checks the process still responds, and closes
-only the process it started.
+Os scripts em `branding/` geram todos os PNGs, `.ico` e SVGs verdes do Nexus:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File Desktop-WPF/smoke.ps1
+python branding/make_icons.py
+python branding/apply_branding.py
 ```
 
-The plan/TODO panel is tested end to end without any model. `Desktop-WPF/test-plan.ps1`
-writes a saved session containing todos, opens it through the same path the sidebar
-uses (`MainWindow` → `Engine` → `nexuscode sessions --show`), and checks the
-rendered items, the completed counter, a live `TodoWrite` event, the usage line and
-the panel being cleared by **Nova conversa**. Removing either link makes the test
-fail, which is how the wiring is verified.
+## Estrutura do repositorio
 
-```powershell
-powershell -ExecutionPolicy Bypass -File Desktop-WPF/test-plan.ps1
-```
+- `packages/` — codigo-fonte da CLI, TUI, Desktop, UI e nucleo do agente.
+- `branding/` — gerador de icones verdes do Nexus (`make_icons.py` e `apply_branding.py`).
+- `scripts/` — scripts de build e instalacao para Windows (`build.ps1` e `install.ps1`).
+- `Instalar.cmd` / `Nexus.cmd` — instalador e menu rapido de inicializacao.
 
-GitHub Actions runs CLI checks on Windows, Linux and macOS with Node.js 22 and 24,
-and separately builds the Windows companion. The package check creates a tarball,
-installs it offline in a temporary directory, and verifies the installed launcher.
-CI definitions are not proof that every model, terminal or desktop workflow works.
+> A versao anterior (CLI TypeScript propria + Desktop WPF v1.2.0) foi preservada na branch [`legacy-v1.2-wpf`](https://github.com/PotugaMTA/NexusCode/tree/legacy-v1.2-wpf).
 
-## License
+## Licenca e creditos
 
-[MIT](LICENSE). Contributions are welcome; start with a reproducible issue or a
-small pull request. Never include API keys, session history or private project data.
+Distribuido sob a [Licenca MIT](LICENSE).  
+Baseado no projeto open source [OpenCode](https://github.com/anomalyco/opencode) (Copyright Anomaly Innovations, Inc., MIT).
