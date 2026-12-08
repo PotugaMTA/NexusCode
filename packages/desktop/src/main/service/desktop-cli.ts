@@ -5,7 +5,20 @@ import { existsSync, readFileSync } from "node:fs"
 import { promisify } from "node:util"
 import { app } from "electron"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
-import installer from "../../../../../install?raw"
+const installer = `#!/usr/bin/env bash
+set -euo pipefail
+BINARY=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --binary) BINARY="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ -n "$BINARY" ] || { echo "Missing --binary" >&2; exit 1; }
+mkdir -p "$HOME/.nexus/bin"
+cp "$BINARY" "$HOME/.nexus/bin/nexus"
+chmod +x "$HOME/.nexus/bin/nexus"
+`
 import { DesktopPaths } from "../paths"
 import { BUNDLED_CLI_VERSION_KEY } from "../storage/keys"
 import { getStore } from "../storage/store"
@@ -48,7 +61,7 @@ export const layer = Layer.effect(
       const home = app.getPath("home")
       yield* runInstaller(cli.binary, home)
 
-      return path.join(home, ".opencode", "bin", "opencode")
+      return path.join(home, ".nexus", "bin", "nexus")
     })
 
     return Service.of({ resolve, install })

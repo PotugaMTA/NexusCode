@@ -23,8 +23,8 @@ const name = `${plan} plan`
 const label = "Sign in with Google (AI Ultra)"
 const plansURL = "https://one.google.com/ai"
 // Configure via environment variables instead of hardcoding OAuth client credentials.
-const clientID = process.env.NEXUS_GOOGLE_OAUTH_CLIENT_ID ?? ""
-const clientSecret = process.env.NEXUS_GOOGLE_OAUTH_CLIENT_SECRET ?? ""
+const clientID = () => process.env.NEXUS_GOOGLE_OAUTH_CLIENT_ID ?? ""
+const clientSecret = () => process.env.NEXUS_GOOGLE_OAUTH_CLIENT_SECRET ?? ""
 const tokenURL = "https://oauth2.googleapis.com/token"
 const revokeURL = "https://oauth2.googleapis.com/revoke"
 const quotaScope = "https://www.googleapis.com/auth/generative-language.peruserquota"
@@ -81,6 +81,8 @@ export const GoogleAIPlanPlugin = define({
   id: "opencode.provider.google-ai-plan",
   effect: Effect.fn(function* (ctx) {
     if (!(yield* Flag.enabled("google_ai_plan"))) return
+    // Nexus ships without OAuth client credentials; the plan sign-in stays hidden until they are configured.
+    if (!clientID() || !clientSecret()) return
     const http = yield* HttpClient.HttpClient
     const integrations = yield* Integration.Service
     const credentials = yield* Credential.Service
@@ -243,7 +245,7 @@ const authorize = (http: HttpClient.HttpClient, storage: Context["storage"]) =>
     return {
       mode: "auto" as const,
       url: `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
-        client_id: clientID,
+        client_id: clientID(),
         redirect_uri: flow.redirect,
         response_type: "code",
         scope: `openid email profile ${quotaScope}`,
@@ -298,7 +300,7 @@ const signIn = (
     if (
       !claims ||
       !["https://accounts.google.com", "accounts.google.com"].includes(claims.iss) ||
-      claims.aud !== clientID ||
+      claims.aud !== clientID() ||
       claims.nonce !== input.nonce ||
       claims.exp * 1000 < now - 60_000
     )
@@ -376,7 +378,7 @@ const post = (
       .execute(
         HttpClientRequest.post(tokenURL).pipe(
           HttpClientRequest.setHeader("DPoP", dpop),
-          HttpClientRequest.bodyUrlParams({ ...form, client_id: clientID, client_secret: clientSecret }),
+          HttpClientRequest.bodyUrlParams({ ...form, client_id: clientID(), client_secret: clientSecret() }),
         ),
       )
       .pipe(Effect.mapError(() => new Error("Couldn't reach Google. Check your connection and try again.")))
