@@ -13,7 +13,7 @@ function Ensure-Bun {
     if ($ver -eq "1.4.4") { return $bun.Source }
   }
   $localBun = Join-Path $RepoRoot "_tools\bun-windows-x64\bun.exe"
-  if (Test-Path $localBun) { return $localBun }
+  if ((Test-Path -LiteralPath $localBun) -and ((& $localBun --version).Trim() -eq "1.4.4")) { return $localBun }
   Write-Host "[Nexus] Baixando Bun 1.4.4 local..." -ForegroundColor Green
   $toolsDir = Join-Path $RepoRoot "_tools"
   New-Item -ItemType Directory -Force $toolsDir | Out-Null
@@ -32,19 +32,19 @@ $env:OPENCODE_VERSION = $Version
 Push-Location $RepoRoot
 try {
   Write-Host "[Nexus] Instalando dependencias..." -ForegroundColor Green
-  & bun install
+  & $bunExe install --frozen-lockfile
   if ($LASTEXITCODE -ne 0) { throw "bun install falhou" }
 
   Write-Host "[Nexus] Compilando CLI (windows-x64-baseline)..." -ForegroundColor Green
-  & bun run --cwd packages/cli script/build.ts --single --baseline --skip-install
+  & $bunExe run --cwd packages/cli script/build.ts --single --baseline --skip-install
   if ($LASTEXITCODE -ne 0) { throw "Build da CLI falhou" }
 
   Write-Host "[Nexus] Compilando Desktop..." -ForegroundColor Green
-  & bun run --cwd packages/desktop script/build.ts
+  & $bunExe run --cwd packages/desktop script/build.ts
   if ($LASTEXITCODE -ne 0) { throw "Build do Desktop falhou" }
 
   Write-Host "[Nexus] Empacotando Nexus Desktop..." -ForegroundColor Green
-  & bun run --cwd packages/desktop script/pack.ts
+  & $bunExe run --cwd packages/desktop script/pack.ts
   if ($LASTEXITCODE -ne 0) { throw "Empacotamento do Desktop falhou" }
 
   Write-Host "[Nexus] Concluido! Saida em: $RepoRoot\dist\desktop\app" -ForegroundColor Green

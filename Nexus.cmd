@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal EnableExtensions DisableDelayedExpansion
 title Nexus
 
 set "INSTALLED=%LOCALAPPDATA%\Programs\Nexus"
@@ -15,33 +15,22 @@ if not defined APP_DIR (
   exit /b 1
 )
 
-if /i "%~1"=="cli" (
-  shift
-  "%APP_DIR%\resources\opencode-cli.exe" %*
-  exit /b %ERRORLEVEL%
-)
-
-if /i "%~1"=="desktop" (
-  start "" "%APP_DIR%\Nexus.exe"
-  exit /b 0
-)
-
-echo.
-echo   ==============================
-echo               NEXUS
-echo   ==============================
-echo.
-echo   1 - Abrir Nexus Desktop
-echo   2 - Abrir Nexus CLI (terminal)
-echo   3 - Sair
-echo.
-set /p "OP=Escolha [1-3]: "
-if "%OP%"=="1" (
-  start "" "%APP_DIR%\Nexus.exe"
-  exit /b 0
-)
-if "%OP%"=="2" (
-  "%APP_DIR%\resources\opencode-cli.exe"
-  exit /b %ERRORLEVEL%
-)
-exit /b 0
+if /i "%~1"=="cli" goto cli
+if /i "%~1"=="desktop" goto desktop
+echo 1 - Nexus Desktop
+echo 2 - Nexus CLI
+echo 3 - Sair
+"%SystemRoot%\System32\choice.exe" /c 123 /n /m "Escolha [1-3]: "
+if errorlevel 3 exit /b 0
+if errorlevel 2 goto interactive
+if not errorlevel 1 exit /b 1
+:desktop
+start "" "%APP_DIR%\Nexus.exe"
+exit /b %ERRORLEVEL%
+:cli
+if "%~2"=="" goto interactive
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\cli.ps1" %*
+exit /b %ERRORLEVEL%
+:interactive
+"%APP_DIR%\resources\opencode-cli.exe"
+exit /b %ERRORLEVEL%

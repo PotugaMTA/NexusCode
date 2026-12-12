@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="branding/out/logo-256.png" width="112" height="112" alt="Nexus Logo" />
+  <img src="branding/logo-256.png" width="112" height="112" alt="Nexus Logo" />
 </p>
 
 <h1 align="center">Nexus</h1>
@@ -31,12 +31,14 @@ O instalador faz tudo automaticamente:
 1. Usa o Bun `1.4.4` (ou baixa uma copia local temporaria em `_tools/` se necessario).
 2. Instala as dependencias e compila a **CLI (`windows-x64-baseline`)** e o **Nexus Desktop (`Nexus.exe`)**.
 3. Instala em `%LOCALAPPDATA%\Programs\Nexus`.
-4. Adiciona o comando `nexus` ao `PATH` do usuario.
+4. Adiciona os comandos `nexus` e `nexuscode` ao `PATH` do usuario.
 5. Cria o atalho **Nexus** na Area de Trabalho e no Menu Iniciar.
 
 Depois de instalar:
 - Clique no atalho **Nexus** para abrir o Desktop.
 - Ou abra um novo terminal e digite `nexus` (ou use `Nexus.cmd` na raiz do projeto).
+
+Para verificar a versão, execute Nexus.cmd cli --version no CMD. Ao reinstalar, feche o Nexus. A instalação anterior fica guardada em %LOCALAPPDATA%\Programs\Nexus-backup-<id> para recuperação manual.
 
 ## Compilar sem instalar
 

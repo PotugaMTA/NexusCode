@@ -1,22 +1,33 @@
 #Requires -Version 5.1
 param(
-  [switch]$SkipBuild
+  [switch]$SkipBuild,
+  [switch]$Portable
 )
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $AppSrc = Join-Path $RepoRoot "dist\desktop\app"
 
-if (-not $SkipBuild -or -not (Test-Path (Join-Path $AppSrc "Nexus.exe"))) {
+if (-not $SkipBuild) {
   & (Join-Path $PSScriptRoot "build.ps1")
 }
 
 $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\Nexus"
 Write-Host "[Nexus] Instalando em $InstallDir..." -ForegroundColor Green
-if (Test-Path $InstallDir) {
-  Remove-Item $InstallDir -Recurse -Force
+function Assert-NexusFiles([string]$Folder) {
+  foreach ($name in @('Nexus.exe','resources\app.asar','resources\opencode-cli.exe','resources\opencode-cli.version')) {
+    $file = Get-Item -LiteralPath (Join-Path $Folder $name) -ErrorAction Stop
+    if ($file.PSIsContainer -or !$file.Length) { throw "Arquivo invalido: $name" }
+  }
 }
-Copy-Item $AppSrc $InstallDir -Recurse -Force
+Assert-NexusFiles $AppSrc
+$parent = Split-Path -Parent $InstallDir
+New-Item -ItemType Directory -Force -Path $parent | Out-Null
+$id = [guid]::NewGuid().ToString('N')
+$stage = Join-Path $parent "Nexus-stage-$id"
+$backup = Join-Path $parent "Nexus-backup-$id"
+Copy-Item -LiteralPath $AppSrc -Destination $stage -Recurse
+Assert-NexusFiles $stage
 
 $cliCmd = @'
 @echo off
@@ -25,12 +36,28 @@ title Nexus
 "%~dp0resources\opencode-cli.exe" %*
 exit /b %ERRORLEVEL%
 '@
-Set-Content -Path (Join-Path $InstallDir "nexus.cmd") -Value $cliCmd -Encoding ASCII
+foreach ($aliasName in @('nexus.cmd','nexuscode.cmd')) {
+  Set-Content -LiteralPath (Join-Path $stage $aliasName) -Value $cliCmd -Encoding ASCII
+}
+if (Test-Path -LiteralPath $InstallDir) {
+  Rename-Item -LiteralPath $InstallDir -NewName (Split-Path -Leaf $backup)
+  Write-Host "[Nexus] Instalacao anterior preservada em $backup"
+}
+try {
+  Rename-Item -LiteralPath $stage -NewName 'Nexus'
+} catch {
+  if ((Test-Path -LiteralPath $backup) -and !(Test-Path -LiteralPath $InstallDir)) {
+    Rename-Item -LiteralPath $backup -NewName 'Nexus'
+  }
+  throw
+}
 
+if ($Portable) { return }
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if (-not $userPath) { $userPath = "" }
-if ($userPath -notlike "*$InstallDir*") {
-  $newPath = if ($userPath.Trim()) { $userPath.TrimEnd(";") + ";" + $InstallDir } else { $InstallDir }
+$entries = @($userPath -split ';' | Where-Object { $_.Trim().Trim('"').TrimEnd('\') -ine $InstallDir })
+if (($userPath -split ';')[0] -ine $InstallDir) {
+  $newPath = if ($userPath.Trim()) { $InstallDir + ";" + ($entries -join ";") } else { $InstallDir }
   [Environment]::SetEnvironmentVariable("Path", $newPath, "User")
   Write-Host "[Nexus] Adicionado ao PATH do usuario. Reabra o terminal para usar 'nexus'." -ForegroundColor Green
 }
@@ -41,6 +68,7 @@ $shortcuts = @(
   (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Nexus.lnk")
 )
 foreach ($lnkPath in $shortcuts) {
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $lnkPath) | Out-Null
   $lnk = $ws.CreateShortcut($lnkPath)
   $lnk.TargetPath = Join-Path $InstallDir "Nexus.exe"
   $lnk.WorkingDirectory = $InstallDir
